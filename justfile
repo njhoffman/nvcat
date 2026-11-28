@@ -2,7 +2,7 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-prefix := env("PREFIX", home_directory() / ".local")
+prefix := env("PREFIX", env_var("HOME") / ".local")
 bindir := env("BINDIR", prefix / "bin")
 commands := "nvcat nvcat-dispatch"
 python := "/usr/bin/python3"
@@ -81,9 +81,13 @@ check-dev:
 deps:
     {{ python }} -m pip install --user -r requirements.txt
 
+# ~/.shell's test-progress shows the run live and keeps it (~/.local/state/test-progress);
+# without it, the plain runner
+tp := if path_exists(env_var("HOME") / ".shell/scripts/test-progress") == "true" { env_var("HOME") / ".shell/scripts/test-progress run --" } else { "" }
+
 # Run the bats suite; arguments go to bats (e.g. just test tests/dispatch.bats)
 test *args="tests/":
-    bats {{ args }}
+    {{ tp }} bats {{ args }}
 
 # Run the bats suite as on a machine with no config file, with nvcat's default options
 test-defaults *args="tests/":

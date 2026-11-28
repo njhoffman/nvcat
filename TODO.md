@@ -136,6 +136,13 @@ Reviewed: 2026-11-03
 
 ## Performance
 
+- [ ] **"routing is fast" tests fail on a busy machine** (p3) [test]
+  `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`
+  (`-lt 30` ms) fail at load 18-24 (2026-11-27, other suites running), with plain bats as well as
+  through test-progress (0.35.1 routes `just test` through it). They time wall-clock runs, so
+  load decides them: compare against a baseline measured in the same run, or skip them when
+  the load average is above a threshold.
+
 - [x] **Track Markdown benchmark averages.** (p2) [perf] `benchmarks/run` records small/medium/large/code samples
   in `benchmarks/history.tsv` and updates the SYNTAX.md table; run it after every change.
 - [x] **Benchmark render time per filetype.** (p2) [perf] Time every `filetypes.json` entry with hyperfine (fixture
