@@ -7,49 +7,49 @@ Reviewed: 2026-11-03
 
 ## CLI and fzf integration
 
-- [x] **Large tables hang rendering: `nvcat SYNTAX.md` times out.** (p1) [bug] Two causes, both fixed for
+- [x] **Large tables hang rendering: `nvcat SYNTAX.md` times out.** (p1) [bug] (done 2026-10-31 20:04) Two causes, both fixed for
   viewports: Neovim's `conceal_lines` hook (dropped from the Markdown highlights query in `profile.lua`) and
   render-markdown's debounce dropping the post-resize update (`config.debounce = 0`).
-- [x] **Complete output of very large tables is still too slow.** (p1) [perf] Mitigated: two forced redraws
+- [x] **Complete output of very large tables is still too slow.** (p1) [perf] (done 2026-10-31 15:55) Mitigated: two forced redraws
   removed and the grid pre-sized (2-3x faster), and output over `--budget` falls back to bat. The underlying
   cost is in Neovim (rows x injected trees); see the two items below.
-- [x] **Patch the Tree-sitter highlighter at runtime.** (p3) [perf] In `profile.lua`, wrap
+- [x] **Patch the Tree-sitter highlighter at runtime.** (p3) [perf] (done 2026-11-03 10:12) In `profile.lua`, wrap
   `TSHighlighter`'s per-line path (`for_each_highlight_state` from `on_range_impl`) with a row-indexed lookup
   of tree root ranges built once per `on_win`, so each line visits only intersecting trees. Would let
   `SYNTAX.md`-sized tables render instead of falling back. Fragile: private internals of a dev build, so
   feature-detect the fields, keep the unpatched path as fallback, and add a test that fails loudly when the
   internals change. Prefer the upstream fix if it lands.
-- [x] **File the Neovim issue.** (p2) [chore] Filed 2026-11-03 as
+- [x] **File the Neovim issue.** (p2) [chore] (done 2026-11-03 18:07) Filed 2026-11-03 as
   https://github.com/neovim/neovim/issues/42675 (the redraw path; the `conceal_lines` half is already #39699).
   Text and scripts in `docs/upstream/neovim-treesitter-injection-cost.md`.
-- [x] **Drop `index_highlighter` once Neovim fixes #42675.** (p3) [chore] Keep it off for the fixed versions
+- [x] **Drop `index_highlighter` once Neovim fixes #42675.** (p3) [chore] (done 2026-11-09 14:08) Keep it off for the fixed versions
   (`tests/highlighter.bats` expects `on` for 0.12+) and drop the workaround notes. Fixed by neovim#42735;
   0.35.0 detects it (`root_range` in `prepare_highlight_states`) and reports `not needed`.
-- [ ] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] Builds before the
+- [ ] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
   fix (0.12 releases, dev builds before 2026-11-07) still use it. When the minimum Neovim has the fix, delete
   it, `tests/highlighter.bats` and `benchmarks/highlighter`, and the README and PERFORMANCE notes.
-- [x] **Non-numeric fzf size variables give a raw ValueError.** (p3) [bug] `int(os.environ["FZF_PREVIEW_COLUMNS"])`
+- [x] **Non-numeric fzf size variables give a raw ValueError.** (p3) [bug] (done 2026-10-31 18:40) `int(os.environ["FZF_PREVIEW_COLUMNS"])`
   in `nvcat` main() prints `invalid literal for int()`; report which variable was bad instead.
-- [x] **less shows Nerd Font icons as `<U+F0CA3>`.** (p1) [bug] less treats Private Use Area code points as
+- [x] **less shows Nerd Font icons as `<U+F0CA3>`.** (p1) [bug] (done 2026-10-31 16:27) less treats Private Use Area code points as
   non-printable; `page()` now sets `LESSUTFCHARDEF` for those ranges unless the user has one.
-- [x] (p2) [feature] Add `--version` and keep its output consistent with the release tag.
-- [x] (p3) [docs] Provide a checked-in mixed-file fzf integration example with bat fallback and resize refresh.
+- [x] (p2) [feature] (done 2026-10-31 14:55) Add `--version` and keep its output consistent with the release tag.
+- [x] (p3) [docs] (done 2026-10-31 14:55) Provide a checked-in mixed-file fzf integration example with bat fallback and resize refresh.
   `examples/fzf-files`.
-- [x] (p2) [test] Verify Markdown aliases, uppercase extensions, symlinks, empty files, and renderer failures.
-- [x] (p2) [bug] Review selection parsing for filenames containing literal pipes or display separators.
+- [x] (p2) [test] (done 2026-10-31 14:55) Verify Markdown aliases, uppercase extensions, symlinks, empty files, and renderer failures.
+- [x] (p2) [bug] (done 2026-10-31 14:55) Review selection parsing for filenames containing literal pipes or display separators.
   nvcat parses no selection; fzf quotes `{}`. A leading `-` needed `--` in the README example, and grep
   matches are split on a tab instead of `:` (`tests/fzf.bats`).
-- [x] **nvcat-dispatch takes a file named `--print` as its flag.** (p3) [bug] `gen-dispatch` checks
+- [x] **nvcat-dispatch takes a file named `--print` as its flag.** (p3) [bug] (done 2026-11-03 02:48) `gen-dispatch` checks
   `$1 == --print` and accepts no `--`; have it skip a leading `--` and document `nvcat-dispatch -- {}`.
-- [x] (p2) [docs] Clarify full-document versus viewport behavior and how scrolling interacts with each mode.
-- [x] (p2) [feature] Define readable fallbacks for input, row, and timeout limits.
-- [x] **`cat` sends only Markdown to nvcat.** (p2) [bug] The `cat` alias runs `~/.shell/scripts/bat-dynamic`,
+- [x] (p2) [docs] (done 2026-10-31 14:55) Clarify full-document versus viewport behavior and how scrolling interacts with each mode.
+- [x] (p2) [feature] (done 2026-10-31 14:55) Define readable fallbacks for input, row, and timeout limits.
+- [x] **`cat` sends only Markdown to nvcat.** (p2) [bug] (done 2026-11-02 19:59) The `cat` alias runs `~/.shell/scripts/bat-dynamic`,
   which hard-codes `*.md | *.markdown | *.mdown | *.mkd` and never consults `nvcat-dispatch`, so
   `cat justfile` (and every other filetypes.json entry, plus `.mdwn`/`.mkdn`) goes to bat as plain text even
   though `nvcat-dispatch --print justfile` answers `just`. Fix in bat-dynamic (dotbare): ask
   `nvcat-dispatch --print "$1"` and exec `nvcat --all --filetype "$ft"` on a match. Done in bat-dynamic
   (~/.shell 0.50.0; `--` before the file since 0.62.1).
-- [x] **Filetype from modelines.** (p2) [feature] `notes.txt` ending in `# vim: ft=markdown` goes to bat:
+- [x] **Filetype from modelines.** (p2) [feature] (done 2026-11-03 11:42) `notes.txt` ending in `# vim: ft=markdown` goes to bat:
   `profile.lua` sets `modeline=false` (a modeline can set any option) and `vim.filetype.match` ignores
   modelines. Parse `vim:`/`vi:`/`ex:` modelines for `ft`/`filetype` (else `syn`/`syntax`) ourselves, in both
   `nvcat-dispatch` and `filetypes.detect()`, passing only the filetype. Done in 0.17.0: first and last line,
@@ -57,16 +57,16 @@ Reviewed: 2026-11-03
   render is ignored. The router reads files under 512 lines with `mapfile` (a `tail` fork cost 2-3 ms).
   0.18.0: "does not render" became "Neovim cannot highlight", after `fzfrc`'s `# vim:syn=bash:ft=` went to
   bat as plain text (bash is bat's, not one of nvcat's filetypes).
-- [x] **examples/fzf-files without a generated router.** (p3) [bug] Since 0.16.0 a checkout has no
+- [x] **examples/fzf-files without a generated router.** (p3) [bug] (done 2026-11-03 20:13) Since 0.16.0 a checkout has no
   `nvcat-dispatch` until `just install` or `just dispatch`; the example then shows a "No such file" error
   in every preview. Check for it at start and print the command to run (or run `./gen-dispatch`).
   Done in 0.23.0: it says what to run and exits 1 before fzf starts.
-- [x] **`--lines 1` always times out.** (p2) [bug] Neovim's smallest grid is two rows ('lines' minimum 2), so
+- [x] **`--lines 1` always times out.** (p2) [bug] (done 2026-11-03 18:07) Neovim's smallest grid is two rows ('lines' minimum 2), so
   `wait_ready` waits for a one-row frame that never comes and the render falls back to bat after `--timeout`
   (any file; also in 0.18.0). A one-line fzf preview window hits it. Attach and resize with at least two rows
   and emit the requested count, with a test for `--lines 1`.
   Done in 0.21.1: the grid has at least two rows (`MIN_GRID_ROWS`) and one is emitted.
-- [x] **A Markdown link can inject terminal escapes.** (p1) [bug] Since 0.21.0 `ansi()` writes the `url` from
+- [x] **A Markdown link can inject terminal escapes.** (p1) [bug] (done 2026-11-03 18:07) Since 0.21.0 `ansi()` writes the `url` from
   Neovim's highlight into the OSC 8 sequence unfiltered, and the URL comes from the document. A link such as
   `[x](http://a/<ESC>]0;PWNED<BEL>b)` reaches the terminal with its control bytes intact, so previewing an
   untrusted file can set the window title or send any other sequence, and BEL or `ESC \` ends the OSC early.
@@ -74,78 +74,78 @@ Reviewed: 2026-11-03
   and test ESC, BEL and ST in inline links and autolinks.
   Done in 0.21.1: such a link stays plain text (`CONTROL_BYTES`, `tests/attributes.bats`), and
   `filter_link_urls` in `profile.lua` drops those URLs in the `nvim` pager (`tests/pager.bats`).
-- [x] **A Neovim that dies at start can exit 0 with no output.** (p2) [bug] A request written to a Neovim that had
+- [x] **A Neovim that dies at start can exit 0 with no output.** (p2) [bug] (done 2026-11-03 18:48) A request written to a Neovim that had
   exited raised `BrokenPipeError`, and so did `process.stdin.close()` in `_close()`; the top-level handler took it for a
   closed stdout and exited 0. About 1 run in 10 with a stub that exits at once (6 of 60, 2026-11-03), so a blank
   preview with no bat fallback, and `tests/dependencies.bats` flaked.
   Done in 0.21.2: both report "Neovim exited before completing the preview" with its stderr (60 of 60).
-- [x] **`PYTHONSAFEPATH` breaks nvcat.** (p2) [bug] `PYTHONSAFEPATH=1` removes the script's directory from `sys.path`, so
+- [x] **`PYTHONSAFEPATH` breaks nvcat.** (p2) [bug] (done 2026-11-03 18:48) `PYTHONSAFEPATH=1` removes the script's directory from `sys.path`, so
   every run ended in `ModuleNotFoundError`, `--version` included (0.18 too, through `import config`).
   Done in 0.21.2: the entry point adds the directory of its real path. `gen-dispatch` and `gen-filetypes` still
   need it unset.
-- [x] **`auto` hyperlinks are off when no pager runs.** (p3) [bug] `hyperlinks()` checks only the configured
+- [x] **`auto` hyperlinks are off when no pager runs.** (p3) [bug] (done 2026-11-03 20:13) `hyperlinks()` checks only the configured
   pager, so `NVCAT_PAGER=more` drops links from piped output, `--lines` viewports and fzf previews too. Use
   `wants_pager()`, which already knows these cases.
   Done in 0.23.0: `hyperlinks()` asks `wants_pager()`.
-- [x] **OSC 8 URLs are not normalized.** (p3) [bug] The OSC 8 convention limits a URI to bytes 32-126, but
+- [x] **OSC 8 URLs are not normalized.** (p3) [bug] (done 2026-11-03 20:13) The OSC 8 convention limits a URI to bytes 32-126, but
   non-ASCII URLs go out raw, bidi controls such as U+202E included. `[t](<http://c/a b>)` keeps its angle brackets
   and space, so the link is wrong. Strip the brackets and percent-encode the rest.
   Done in 0.23.0: `link_target()` strips the brackets and percent-encodes the rest; `filter_link_urls` does the same
   in the `nvim` pager.
-- [x] **A wrapped link is several links.** (p3) [feature] A link wrapping over rows gets a separate OSC 8 pair on
+- [x] **A wrapped link is several links.** (p3) [feature] (done 2026-11-03 20:13) A link wrapping over rows gets a separate OSC 8 pair on
   each row, so terminals underline and hover only one part. Add an `id=` per link, per the OSC 8 convention.
   Done in 0.23.0: one `id=` per URI. In the `nvim` pager Neovim writes its own `id`.
-- [x] **Verify the README's hyperlink support claims.** (p3) [docs] "fzf previews (0.54 and later)" and the list
+- [x] **Verify the README's hyperlink support claims.** (p3) [docs] (done 2026-11-03 20:13) "fzf previews (0.54 and later)" and the list
   of terminals came from memory, not a test; only less 668 was checked. Add OSC 8 to `tests/fzf.bats` or
   reword.
   Done in 0.23.0: fzf's changelog says 0.55, not 0.54; `tests/fzf.bats` checks OSC 8 with an id through fzf 0.74. The README no
   longer names terminals, since none was tested, and gives less 668 as tested instead of "566 and later".
-- [x] **Run the fish completion test.** (p3) [test] `nvcat completions fish` (0.23.0) has never been loaded in fish: it
+- [x] **Run the fish completion test.** (p3) [test] (done 2026-11-06 10:19) `nvcat completions fish` (0.23.0) has never been loaded in fish: it
   was not installed where it was written, so `tests/completions.bats` skips it. Run that test where fish is installed.
-- [x] **Install completions with `just install`.** (p3) [feature] `nvcat completions SHELL` only prints a script; each
+- [x] **Install completions with `just install`.** (p3) [feature] (done 2026-11-06 10:19) `nvcat completions SHELL` only prints a script; each
   user wires it up by hand. Consider a `just completions` that writes it to the shell's standard directory.
-- [x] **requirements.txt still says `make deps`.** (p3) [docs] It is `just deps` since 0.13.0.
-- [x] **Output shown through bat can carry a file's terminal escapes.** (p2) [bug] Neovim's grid makes them harmless, but
+- [x] **requirements.txt still says `make deps`.** (p3) [docs] (done 2026-11-03 20:13) It is `just deps` since 0.13.0.
+- [x] **Output shown through bat can carry a file's terminal escapes.** (p2) [bug] (done 2026-11-03 21:19) Neovim's grid makes them harmless, but
   bat passes them on: a file with `ESC]0;...BEL` reaches stdout unchanged through `nvcat-dispatch` for a filetype nvcat
   does not handle, and through the fallback over the size limit (reproduced 2026-11-03, bat 0.26.1). The exposure is
   that of plain `cat` or `bat`, but previewing untrusted files is what nvcat is for. `bat --strip-ansi=always` removes
   them there; add it to `fallback_bat()` and `gen-dispatch`, check bat's minimum version for the flag, and test both.
   Done in 0.24.0: bat's flag only acts with color or decorations on and leaves BEL and C1, so nvcat also filters: in Python in
   the fallback, with `sed` in the router. Older bats lose the flag in the router, with a warning from `gen-dispatch`.
-- [x] **Error messages print file names raw.** (p2) [bug] `nvcat: {argument}: no such file` and the broken-link message
+- [x] **Error messages print file names raw.** (p2) [bug] (done 2026-11-03 21:19) `nvcat: {argument}: no such file` and the broken-link message
   write control bytes from a name (or a link's target) to stderr, so a crafted name in a directory sends escapes when it
   fails to open (both reproduced 2026-11-03). Escape control characters where errors are printed, including what
   Neovim wrote to stderr.
   Done in 0.24.0: `SafeStderr` wraps `sys.stderr`, which covers argparse and tracebacks as well. The router filters bat's stderr.
-- [x] **No way to turn color off.** (p2) [feature] `nvcat file | grep x` and `nvcat file > out` carry SGR codes, and
+- [x] **No way to turn color off.** (p2) [feature] (done 2026-11-03 21:19) `nvcat file | grep x` and `nvcat file > out` carry SGR codes, and
   `NO_COLOR` is ignored, unlike bat and most cat-like tools. Add `--color auto|always|never` and honor `NO_COLOR`. `auto`
   has to keep color in fzf previews, whose stdout is a pipe, and `nvcat-dispatch` has to keep working.
   Done in 0.24.0: default stays always, by decision, so previewers that read a pipe keep working; `auto` is opt-in.
-- [x] **Decide which link schemes are clickable.** (p3) [feature] `[text](file:///etc/passwd)`, `javascript:` and `ssh://`
+- [x] **Decide which link schemes are clickable.** (p3) [feature] (done 2026-11-06 10:19) `[text](file:///etc/passwd)`, `javascript:` and `ssh://`
   all become hyperlinks, and rendering hides the target behind the text. Consider allowing only http, https and mailto by
   default, with a setting for more. A trade-off, not a clear bug: terminals differ in what they open and whether they ask.
-- [x] **Sourcing the zsh completion before compinit prints an error.** (p3) [bug] `source <(nvcat completions zsh)` without
+- [x] **Sourcing the zsh completion before compinit prints an error.** (p3) [bug] (done 2026-11-05 23:24) `source <(nvcat completions zsh)` without
   compinit says `command not found: compdef`. The README says to load it after compinit, but the script can check for
   `compdef` and stay quiet, as generated scripts usually do.
-- [x] **stdin ignores modelines.** (p3) [feature] `printf '# vim: ft=lua\n...' | nvcat -` renders Markdown, because stdin is
+- [x] **stdin ignores modelines.** (p3) [feature] (done 2026-11-05 23:39) `printf '# vim: ft=lua\n...' | nvcat -` renders Markdown, because stdin is
   always Markdown and only named files read modelines. Read the modeline from the saved stdin too; `--filetype` remains the
   way to override it.
-- [x] **The generated router has unreachable patterns.** (p3) [chore] `shellcheck` gives 32 warnings on `nvcat-dispatch`,
+- [x] **The generated router has unreachable patterns.** (p3) [chore] (done 2026-11-05 23:39) `shellcheck` gives 32 warnings on `nvcat-dispatch`,
   among them `*/*_log` after `*_log` (line 66), which can never match. `gen-dispatch` could drop globs a previous pattern
   of the same `case` covers, for a shorter script and a clean lint.
 
 ## Performance
 
-- [ ] **"routing is fast" tests fail on a busy machine** (p3) [test]
+- [ ] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27)
   `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`
   (`-lt 30` ms) fail at load 18-24 (2026-11-27, other suites running), with plain bats as well as
   through test-progress (0.35.1 routes `just test` through it). They time wall-clock runs, so
   load decides them: compare against a baseline measured in the same run, or skip them when
   the load average is above a threshold.
 
-- [x] **Track Markdown benchmark averages.** (p2) [perf] `benchmarks/run` records small/medium/large/code samples
+- [x] **Track Markdown benchmark averages.** (p2) [perf] (done 2026-10-31 15:59) `benchmarks/run` records small/medium/large/code samples
   in `benchmarks/history.tsv` and updates the SYNTAX.md table; run it after every change.
-- [x] **Benchmark render time per filetype.** (p2) [perf] Time every `filetypes.json` entry with hyperfine (fixture
+- [x] **Benchmark render time per filetype.** (p2) [perf] (done 2026-10-31 17:22) Time every `filetypes.json` entry with hyperfine (fixture
   plus a larger realistic file each): Tree-sitter vs regex syntax, `--all` vs a viewport, against bat on the
   same file, and the dispatch overhead. Rough one-off timings on 2026-10-31 at 80 columns: most filetypes
   100-350 ms, markdown about 530 ms, astro about 710 ms, cuda about 950 ms (likely parser or injection
@@ -153,83 +153,83 @@ Reviewed: 2026-11-03
   takes over 8 s at the 4,096-row grid even without tables. (0.8.0: that was a stall, not slowness; Neovim
   clamps the grid to 1,000 rows and nvcat waited for a taller frame.)
   Done: `benchmarks/filetypes` (`--check` flags regressions), results in docs/PERFORMANCE.md.
-- [x] **Startup cost about 10-15 ms more than in 0.7.0.** (p3) [perf] Not the Tree-sitter guards (loading
+- [x] **Startup cost about 10-15 ms more than in 0.7.0.** (p3) [perf] (done 2026-10-31 20:44) Not the Tree-sitter guards (loading
   `vim.treesitter` costs about 2.5 ms and render-markdown loads it anyway) but the 0.8.0 row-limit check's
   `nvim_get_option_value("lines")` round trips after attaching and after each resize: 102.7 against 95.2 ms
   median on the kdl fixture (12 interleaved runs, load 1.5). Removed in 0.10.1.
-- [ ] **grid_scroll copies the whole grid.** (p3) [perf] `Renderer.event` deep-copies every row on each
+- [ ] **grid_scroll copies the whole grid.** (p3) [perf] (added 2026-10-31) `Renderer.event` deep-copies every row on each
   `grid_scroll`, O(rows x columns) per scroll; at 1,000 rows this adds up. Copy only the scrolled region.
   Measured 2026-11-05: no `grid_scroll` events in complete or viewport renders of large.md, SYNTAX.md, or a document that
   resizes, since the grid is sized before the view moves. Nothing to gain until a render path scrolls; the branch has no test.
-- [x] (p2) [perf] Measure startup, first usable fzf content, total render time, and peak memory on representative documents.
+- [x] (p2) [perf] (done 2026-10-31 14:55) Measure startup, first usable fzf content, total render time, and peak memory on representative documents.
   `benchmarks/run` records an fzf mode, startup and peak RSS of Neovim and Python.
-- [x] (p2) [perf] Profile before optimizing; identify theme loading, parser loading, rendering, and RPC costs separately.
+- [x] (p2) [perf] (done 2026-10-31 14:55) Profile before optimizing; identify theme loading, parser loading, rendering, and RPC costs separately.
   `--timings`/`--timings-json`; findings in docs/PERFORMANCE.md.
-- [x] **Redraw once per Markdown frame.** (p2) [perf] render-markdown calls `on.render` three times per frame and
+- [x] **Redraw once per Markdown frame.** (p2) [perf] (done 2026-11-05 23:24) render-markdown calls `on.render` three times per frame and
   each schedules a full `redraw` (`ready_callbacks` in `--timings`, still 3). With the highlighter index
   (0.15.0) redraw is 214 ms and render-markdown 246 ms of large.md's 672 ms (2026-11-03), down from 1.2 s of
   2 s. Trace which events fire them, then notify once per token after the explicit update, keeping the tail
   and viewport tests green.
   Done differently (0.26.0): the trace showed the later redraws take 0.1 ms; the waste was a forced update running
   every handler twice, so that update is no longer forced (`render_passes` 1). See docs/PERFORMANCE.md.
-- [x] **Injected-language loading is unattributed.** (p3) [perf] astro spends ~140 ms in `parse` loading the
+- [x] **Injected-language loading is unattributed.** (p3) [perf] (done 2026-11-06 10:44) astro spends ~140 ms in `parse` loading the
   TypeScript and CSS parsers and queries; time `language.add`/query loads for injections as their own phase.
   Done in 0.32.0: `injected languages` under open and frames. page.astro: 135 of 136 ms of parse and 120 of 123 ms of
   redraw, about 255 ms of its ~430 ms in Neovim. README.md: 204 ms. Loading, mostly queries, is the cost to attack here.
-- [ ] **cuda query compilation.** (p3) [perf] `vim.treesitter.start` takes ~245 ms of cuda's ~300 ms (inherited
+- [ ] **cuda query compilation.** (p3) [perf] (added 2026-10-31) `vim.treesitter.start` takes ~245 ms of cuda's ~300 ms (inherited
   cpp/c queries; 2026-11-03, was ~390 ms) against ~130 ms total with `--syntax regex`. Consider a per-filetype `syntax` key in filetypes.json, or
   a trimmed query.
-- [x] **Cut Python's fixed startup.** (p3) [perf] Python compiles the 1,010-line `nvcat` script on every run
+- [x] **Cut Python's fixed startup.** (p3) [perf] (done 2026-11-03 15:11) Python compiles the 1,010-line `nvcat` script on every run
   (7 ms; a script gets no `.pyc`), and imports take ~20-24 ms (argparse, tomllib for the config). Move the
   code into a module that the `nvcat` entry point imports, so it is cached, and consider skipping tomllib when
   no config file exists. Worth about 5-10 ms per fzf preview, a quarter of the 16-23 ms nvcat costs a small file
   over the Markdown-only v0.1.0.
   Done in 0.20.0: `nvcat_cli.py` plus a 6-line entry point (7-9 ms less per start), tomllib only with a
   config file.
-- [x] **benchmarks/run records noisy runs.** (p3) [perf] Its gate is the 1-minute load average (at most 0.6 per
+- [x] **benchmarks/run records noisy runs.** (p3) [perf] (done 2026-11-03 15:09) Its gate is the 1-minute load average (at most 0.6 per
   CPU), which a burst from another process slips under: on 2026-11-03 two runs had to be reverted by hand
   (startup 84-124 ms against 35-45 ms). Keep the threshold, and also refuse to record a run whose startup
   median is far above the recent history, or interleave the samples so a burst spreads across all of them.
   Done in 0.19.0: both. Round-robin rounds, and exit 3 without recording when the load ends above the gate
   or startup is over 1.5x its median of the last five runs (`--record-noisy` overrides).
-- [x] (p3) [perf] Trial an optional persistent Neovim worker if startup dominates, with cancellation and cleanup tests.
+- [x] (p3) [perf] (done 2026-10-31 14:55) Trial an optional persistent Neovim worker if startup dominates, with cancellation and cleanup tests.
   `benchmarks/run` then records warm-worker results as their own mode, apart from fresh starts.
   0.33.0: `NVCAT_WORKER=1`, `tests/worker.bats`, and `benchmarks/worker` for its measurements. Warm-worker results in
   `benchmarks/run` remain open below.
-- [x] **`benchmarks/run` has no warm-worker mode.** (p3) [perf] `benchmarks/worker` reports only; record worker latency in the history.
+- [x] **`benchmarks/run` has no warm-worker mode.** (p3) [perf] (done 2026-11-06 18:12) `benchmarks/worker` reports only; record worker latency in the history.
   Done in 0.34.2: the modes `worker` and `worker-all`.
-- [x] **The worker does not cover `--all` or `nvcat-dispatch`.** (p3) [perf] The router calls `--all --paging=never --budget=2 --filetype`,
+- [x] **The worker does not cover `--all` or `nvcat-dispatch`.** (p3) [perf] (done 2026-11-06 17:34) The router calls `--all --paging=never --budget=2 --filetype`,
   so previews through it render fresh. Needs complete output in the worker, with its budget and output checked against fresh.
   Done in 0.34.0; `benchmarks/worker --part output-router` and `--part router`.
-- [x] **Growing a short grid can leave a paragraph unrendered.** (p3) [bug] Complete output from a 40-row grid of `large.md`
+- [x] **Growing a short grid can leave a paragraph unrendered.** (p3) [bug] (done 2026-11-07 18:42) Complete output from a 40-row grid of `large.md`
   (888 lines) lost the inline highlights of 5 to 31 paragraphs in about half the runs, on 0.11.7, 0.12.6 and 0.13-dev.
   The cause is a race in Neovim: the highlighter's asynchronous parse and render-markdown's synchronous one leave
   paragraphs without their injected inline tree while the parser reports them valid. Only a grid shorter than the line
   count reaches it, which `complete_height` already prevents. Done in 0.34.3: a screen grab parses synchronously;
   `tests/highlight_wait.bats` starts from 40 rows.
-- [x] **The pager may lose inline highlights the same way.** (p3) [bug] It did: after a jump or a scroll that brings many
+- [x] **The pager may lose inline highlights the same way.** (p3) [bug] (done 2026-11-07 19:35) It did: after a jump or a scroll that brings many
   paragraphs into view, about one move in a hundred drew a paragraph's raw `**bold**` for a second or more (12 runs of
   60 random moves on `large.md`, with asynchronous parsing). Done in 0.34.4: the pager parses synchronously too, which
   redraws its moves no slower; `--follow` keeps asynchronous parsing for its reloads.
-- [ ] **Report the injected-tree race to Neovim.** (p3) [chore] An asynchronous parse racing a synchronous one leaves
+- [ ] **Report the injected-tree race to Neovim.** (p3) [chore] (added 2026-11-07) An asynchronous parse racing a synchronous one leaves
   regions without a tree while `is_valid()` reports them parsed; only `invalidate()` repairs it. Needs a minimal
   reproduction without nvcat and render-markdown. Once fixed upstream, nvcat can drop `_ts_force_sync_parsing`.
-- [x] **`benchmarks/run` cannot tell a load timeout from a failure.** (p3) [chore] Waiting out `--max-wait` exits 1,
+- [x] **`benchmarks/run` cannot tell a load timeout from a failure.** (p3) [chore] (done 2026-11-05 23:24) Waiting out `--max-wait` exits 1,
   like a failed render, while `benchmarks/highlighter` exits 2 for the same case. Exit 2 here too. On
   2026-11-03 other processes held the load at 8-23 for the whole 15 minutes.
-- [x] **Add a `benchmarks/compare REF` for busy machines.** (p3) [perf] `benchmarks/run` refused three runs in a row on
+- [x] **Add a `benchmarks/compare REF` for busy machines.** (p3) [perf] (done 2026-11-06 00:06) `benchmarks/run` refused three runs in a row on
   2026-11-03, and 0.22.0 and 0.23.0 have no history rows. Twice the check became a hand-written script timing two trees in
   alternation, which load affects equally. Make that a tool: a ref against the working tree, per sample and mode, with
   enough rounds to tell noise from change (9 rounds showed +14% on a row that 24 showed as -7%). It reports only, and does
   not replace recorded runs.
-- [x] **The benchmark's `vs average` mixes every version.** (p3) [chore] `benchmarks/run` averages all earlier rows in
+- [x] **The benchmark's `vs average` mixes every version.** (p3) [chore] (done 2026-11-05 23:24) `benchmarks/run` averages all earlier rows in
   `benchmarks/history.tsv`, including versions from before the large speedups and runs at load 4. On 2026-11-06 large/complete
   showed -56% against that average, but only -5% against the previous best (848 ms). Added `Recent` and `vs recent` columns (median of the
   last 5) beside the average, which stays.
 
 ## Rendering fidelity and larger documents
 
-- [x] **Logs are monochrome under a theme without `@log.*` groups.** (p3) [bug] The `log` parser's query uses its own captures
+- [x] **Logs are monochrome under a theme without `@log.*` groups.** (p3) [bug] (done 2026-11-06 10:31) The `log` parser's query uses its own captures
   (`@log.number`, `@log.level.error`), which Neovim links to nothing. The editor links them in
   `~/.config/nvim/after/ftplugin/log.lua`, which nvcat does not load, so only a theme that sets them (`nord-nick`) gets
   color: `tests/fixtures/log/app.log` has 1 color with no config, and `tests/helpers/theme.lua` has to set them too. Only
@@ -237,124 +237,124 @@ Reviewed: 2026-11-03
   same links with `default = true` after the theme in `profile.lua`, or standard captures in the grammar's query.
   Done in 0.31.1: the links, in `profile.lua`, for `log` only. Standard captures in the query restyled nord-nick, because
   layered captures merge attributes. Output under nord-nick is byte-identical for both log fixtures; 4 colors with no config.
-- [x] (p3) [test] Compare all reference features at multiple widths, including footnotes, wiki links, HTML comments, and code labels.
+- [x] (p3) [test] (done 2026-10-31 14:55) Compare all reference features at multiple widths, including footnotes, wiki links, HTML comments, and code labels.
   Done in 0.21.0: `tests/reference.bats` at 40, 80 and 120 columns with render-markdown's defaults, plus
   no line wider than the output. It found the cursor row shown as raw Markdown under render-markdown's
   default anti-conceal (fixed). Code labels past a `code.min_width` wider than the output are cut off, as
   in Neovim.
-- [ ] (p3) [test] Qualify transparent backgrounds, combining characters, emoji, and wide glyphs in more terminal/font combinations.
+- [ ] (p3) [test] (added 2026-10-26) Qualify transparent backgrounds, combining characters, emoji, and wide glyphs in more terminal/font combinations.
   0.21.0 tests the output cells (`tests/reference.bats`: one emission per wide glyph, combining marks on
   their base, a wide glyph wrapping whole, `49` for the default background). Left: looking at the output in
   each terminal and font, which needs a person; record the combinations in the README.
-- [x] (p3) [feature] Preserve additional underline attributes and assess terminal hyperlink support.
+- [x] (p3) [feature] (done 2026-10-31 14:55) Preserve additional underline attributes and assess terminal hyperlink support.
   Done in 0.21.0: underline styles as `4:2`-`4:5` with `58:2::R:G:B` colors, and OSC 8 links from the
   `url` Neovim attaches to Markdown links (`--hyperlinks auto|always|never`). less 668 passes both through.
-- [ ] (p3) [feature] Investigate complete-document export beyond one enlarged grid without duplicating or skipping virtual rows.
-- [x] (p2) [docs] Define memory and parsing limits before claiming streaming or large-file support.
+- [ ] (p3) [feature] (added 2026-10-26) Investigate complete-document export beyond one enlarged grid without duplicating or skipping virtual rows.
+- [x] (p2) [docs] (done 2026-10-31 14:55) Define memory and parsing limits before claiming streaming or large-file support.
   README "Limits and fallback": no streaming, viewport time and memory by input size. Table-heavy input is
   measured by `benchmarks/highlighter` (a 600-row table, 0.15.0).
-- [x] **The routing speed tests fail under load.** (p3) [test] `tests/dispatch.bats` holds "routing is fast" to an
+- [x] **The routing speed tests fail under load.** (p3) [test] (done 2026-11-05 23:30) `tests/dispatch.bats` holds "routing is fast" to an
   absolute 20 ms average and "routing a file nvcat does not handle stays fast" to 30 ms. On 2026-11-03 the first
   failed at load 17, and both at load 20+ (the first passed alone at 4.7). Compare with a baseline measured in
   the same test, such as a `bash -c :` start, or use a looser limit.
   Done differently (0.26.1): the fastest of 20 routings, since load only adds time; the ratio to `bash -c :` swung from
   3x to 17x under load. Passes with 32 spinning processes.
-- [x] **"Neovim left running" can blame an unrelated nvcat.** (p3) [test] `embedded_nvims()` matches every embedded
+- [x] **"Neovim left running" can blame an unrelated nvcat.** (p3) [test] (done 2026-11-05 23:30) `embedded_nvims()` matches every embedded
   Neovim using this checkout's `profile.lua` on the machine, and the installed `nvcat` links to this checkout, so a
   render from another shell during a test probably explains the one failure of `--syntax regex reaches the
   pager` on 2026-11-03 (5 of 5 passed alone). Track only descendants of the test's own nvcat.
   Done differently (0.26.1): a session tag in the environment, because a leaked Neovim is reparented and would stop
   being a descendant, which is the case these checks must catch.
-- [x] **fzf sometimes does not exit in `tests/fzf.bats`.** (p3) [test] Once on 2026-11-03, fzf had not exited 10 s after
+- [x] **fzf sometimes does not exit in `tests/fzf.bats`.** (p3) [test] (done 2026-11-06 10:31) Once on 2026-11-03, fzf had not exited 10 s after
   ESC at the end of the session test, at load 3 (`TimeoutExpired` in `fzf_session.py`); every rendering check before
   it passed. It then passed 6 of 6, as did 0.21.0. Cause unknown: find out whether a preview ignores cancellation.
   Likely the test, not nvcat (0.31.1): it stopped reading the terminal after ESC, and fzf blocks on a full terminal. Two
   unread repaints hung fzf for 10 s every time, and with a reader it exited in under 0.2 s. The test now keeps reading.
   That the 2026-11-03 failure was this is inferred: it was not caught in the act.
-- [x] **Run `tests/nvim-versions` for 0.19.0-0.21.x.** (p2) [test] `docs/RELEASING.md` requires it for each release;
+- [x] **Run `tests/nvim-versions` for 0.19.0-0.21.x.** (p2) [test] (done 2026-11-03 18:48) `docs/RELEASING.md` requires it for each release;
   it did not run for these, and its `DEFAULT_TESTS` lacked `attributes` and `reference`.
   Done in 0.21.2: both added; v0.11.7 190 of 190 and v0.12.6 191 of 191 ok, 1 skipped each.
-- [x] **The suite runs only on a configured machine.** (p3) [test] There is no CI, and most test files use the
+- [x] **The suite runs only on a configured machine.** (p3) [test] (done 2026-11-06 10:19) There is no CI, and most test files use the
   developer's `config.toml`, theme and render-markdown options; a default-options bug hid behind that until
   0.21.0. `just test-defaults` (0.27.1) runs the suite with no config file, and `.github/workflows/ci.yml` (0.31.0) on a
   clean Ubuntu with pinned tools. Only the parsers Neovim bundles are installed, so tests that need others skip there.
 
 ## Filetype support
 
-- [x] **SYNTAX.md has no regeneration script.** (p3) [chore] The Neovim-vs-bat comparison in `SYNTAX.md`
+- [x] **SYNTAX.md has no regeneration script.** (p3) [chore] (done 2026-11-03 02:27) The Neovim-vs-bat comparison in `SYNTAX.md`
   was produced by an ad hoc Lua/Python scan plus hand review of extension collisions. `./gen-filetypes` now
   regenerates the generated regex-filetypes table and carries the collision overrides (`NOT_COVERED`); the
   two pool sections ("treesitter filetypes not in bat", "regex syntax filetypes not in bat") are still
   hand-made. Extend gen-filetypes to write them too.
-- [x] **Content-detected regex filetypes are not routed.** (p3) [feature] About 45 regex-syntax filetypes
+- [x] **Content-detected regex filetypes are not routed.** (p3) [feature] (done 2026-11-03 02:11) About 45 regex-syntax filetypes
   bat lacks reach Neovim only through detection functions (`.w` cweb/progress, `.e` eiffel/specman, `.bas`,
   `.csh`, `.def`, `*.inc`, ...), so `gen-filetypes` skips them. Option: generated entries with a `detect`
   flag that dispatch hands to nvcat without `--filetype`, letting Neovim choose by content (needs a "no
   filetype found -> bat" path instead of the Markdown default).
-- [x] **nvcat without --filetype ignores bat's claims.** (p3) [bug] `nvcat go.sum` renders as the generated
+- [x] **nvcat without --filetype ignores bat's claims.** (p3) [bug] (done 2026-11-03 02:11) `nvcat go.sum` renders as the generated
   `hercules` (and `nvcat nginx.conf` as `conf`) while `nvcat-dispatch` sends both to bat; `filetypes.detect`
   does not know bat's patterns. Have gen-dispatch emit the claimed globs into a JSON file nvcat checks, or
   document nvcat-dispatch as the bat-aware entry point.
-- [x] **Generated globs can hit binary formats.** (p3) [chore] Neovim maps `*.mo` (gettext catalogs), `*.bc`
+- [x] **Generated globs can hit binary formats.** (p3) [chore] (done 2026-11-03 02:11) Neovim maps `*.mo` (gettext catalogs), `*.bc`
   (LLVM bitcode) and `*.pdb` statically; the NUL check sends these to bat, but costs an nvcat start first.
   Consider a SKIP list in gen-filetypes for known binary extensions.
-- [x] (p3) [feature] Evaluate whether Neovim-specific source rendering adds value beyond the current bat integration.
-- [x] (p3) [feature] If needed, add filetype detection or `--filetype`, on-demand parsers, and a general render-ready signal.
-- [x] (p3) [perf] Compare startup, parsing time, and memory against the Markdown-only profile before enabling broader support.
+- [x] (p3) [feature] (done 2026-10-31 14:55) Evaluate whether Neovim-specific source rendering adds value beyond the current bat integration.
+- [x] (p3) [feature] (done 2026-10-31 14:55) If needed, add filetype detection or `--filetype`, on-demand parsers, and a general render-ready signal.
+- [x] (p3) [perf] (done 2026-10-31 14:55) Compare startup, parsing time, and memory against the Markdown-only profile before enabling broader support.
   Done 2026-11-03 against v0.1.0 ([PERFORMANCE.md](docs/PERFORMANCE.md#against-the-markdown-only-release)):
   16-23 ms more fixed startup, all Python (script compilation, tomllib); same memory; 2-4x faster on
   larger documents.
-- [x] **systemd entry is unreachable through dispatch.** (p3) [feature] bat's INI syntax claims `*.service`,
+- [x] **systemd entry is unreachable through dispatch.** (p3) [feature] (done 2026-10-31 14:55) bat's INI syntax claims `*.service`,
   `*.timer` and the other unit extensions, so `gen-dispatch` sends them to bat. Neovim's systemd syntax is
   more specific; set `"prefer_over_bat": true` on the entry in `filetypes.json` if it should win.
-- [x] **Rename the project now that it is not Markdown-only.** (p3) [chore] Done in 0.10.0 (mdpreview to
+- [x] **Rename the project now that it is not Markdown-only.** (p3) [chore] (done 2026-11-03 11:06) Done in 0.10.0 (mdpreview to
   nvcat, repository `njhoffman/nvcat`, no compatibility aliases). `nvcat` renders ~40 filetypes.
   Candidates: `nvcat` (short, "cat through Neovim"), `nvim-cat` (matches the `nvcat` repo name),
   `nvpreview`, `vimprint`, `screencat` (describes the grid capture). Renaming touches the executable,
   `nvcat-dispatch`, the `nvcat_ready` RPC event, the `_G.nvcat` Lua module, the temp-dir prefix,
   docs, and the PATH links; keep an `nvcat` symlink for one release.
-- [x] **Dispatch carries machine-specific paths.** (p3) [chore] `nvcat-dispatch` embeds bat's version and
+- [x] **Dispatch carries machine-specific paths.** (p3) [chore] (done 2026-11-03 11:18) `nvcat-dispatch` embeds bat's version and
   `--map-syntax`/home-directory globs from this machine's bat config; another machine must run
   `./gen-dispatch`, and `tests/dispatch.bats` fails until it does. Done in 0.16.0: neither file is tracked,
   `just install` generates them, the suite generates its own, and `nvcat --check` warns when stale.
-- [x] **filetypes.regex.json and SYNTAX.md are generated from this machine.** (p3) [chore] `./gen-filetypes`
+- [x] **filetypes.regex.json and SYNTAX.md are generated from this machine.** (p3) [chore] (done 2026-11-06 10:19) `./gen-filetypes`
   derives them from the local Neovim, its syntax files and parsers, and bat, and `tests/dispatch.bats` checks
   they are current, so another machine fails that test. Unlike the router they are worth committing (they are
   the documented coverage); consider skipping the check unless Neovim and bat match the versions recorded in
   the file.
   Seen on 2026-11-03: installing a parser made the "generated sections are current" test fail on a clean commit until the
   counts in SYNTAX.md were regenerated, so the test depends on the machine and not only on the change under test.
-- [x] **Render tests depend on this machine's Neovim setup.** (p2) [test] `tests/render.bats` needs the
+- [x] **Render tests depend on this machine's Neovim setup.** (p2) [test] (done 2026-10-31 19:50) `tests/render.bats` needs the
   personal parsers and theme; skip it with a clear message when `find_paths()` reports missing dependencies.
 
 ## Completed
 
 ### Portability and repeatable validation (completed 2026-10-31)
 
-- [x] (p1) [refactor] Replace hardcoded editor, theme, plugin, and parser paths with explicit configuration and sensible defaults.
-- [x] (p2) [feature] Provide a sample appearance profile so another user can run the tool without this personal Neovim setup.
-- [x] (p1) [chore] Declare runtime and development dependencies; provide a reproducible installation method.
-- [x] (p1) [test] Turn the historical harnesses into tests that resolve paths from the checkout and use temporary output directories.
-- [x] (p2) [test] Add self-contained fixtures for Markdown structures, all supported code languages, aliases, Unicode, and long lines.
-- [x] (p2) [test] Retain checks for complete-document tails, stdin, unusual filenames, modelines, cancellation, and source immutability.
-- [x] (p2) [test] Exercise parser/query mismatches and missing dependencies with actionable errors.
-- [x] (p2) [test] Test released Neovim versions and declare the supported minimum.
+- [x] (p1) [refactor] (done 2026-10-31 14:55) Replace hardcoded editor, theme, plugin, and parser paths with explicit configuration and sensible defaults.
+- [x] (p2) [feature] (done 2026-10-31 14:55) Provide a sample appearance profile so another user can run the tool without this personal Neovim setup.
+- [x] (p1) [chore] (done 2026-10-31 14:55) Declare runtime and development dependencies; provide a reproducible installation method.
+- [x] (p1) [test] (done 2026-10-31 14:55) Turn the historical harnesses into tests that resolve paths from the checkout and use temporary output directories.
+- [x] (p2) [test] (done 2026-10-31 14:55) Add self-contained fixtures for Markdown structures, all supported code languages, aliases, Unicode, and long lines.
+- [x] (p2) [test] (done 2026-10-31 14:55) Retain checks for complete-document tails, stdin, unusual filenames, modelines, cancellation, and source immutability.
+- [x] (p2) [test] (done 2026-10-31 14:55) Exercise parser/query mismatches and missing dependencies with actionable errors.
+- [x] (p2) [test] (done 2026-10-31 14:55) Test released Neovim versions and declare the supported minimum.
   0.11 (`tests/nvim-versions`); 0.10 cannot load current ABI-15 parsers and is refused in one line.
-- [x] **`--check` with any other option demands a file.** (p3) [bug] Only a bare `--check` (and `--check --all`)
+- [x] **`--check` with any other option demands a file.** (p3) [bug] (done 2026-10-31 20:04) Only a bare `--check` (and `--check --all`)
   bypasses argparse's required `file`, so `nvcat --check --nvim X` fails with a usage error.
-- [x] **Landlock allows writes to all of /tmp.** (p3) [refactor] `readonly.py` grants full write rights on
+- [x] **Landlock allows writes to all of /tmp.** (p3) [refactor] (done 2026-10-31 19:50) `readonly.py` grants full write rights on
   `/tmp` rather than only the per-run `nvcat-*` directory; scope the rule to that directory.
-- [x] (p2) [docs] Document the Linux/Landlock requirement and remove experiment-only helper entrypoints.
+- [x] (p2) [docs] (done 2026-10-31 14:55) Document the Linux/Landlock requirement and remove experiment-only helper entrypoints.
 
 ### Replacing nvimpager (completed 2026-11-03)
 
-- [x] **Remove the old nvimpager on or after 2026-11-07.** (p2) [chore] Done 2026-11-03, early on request:
+- [x] **Remove the old nvimpager on or after 2026-11-07.** (p2) [chore] (done 2026-11-03 11:06) Done 2026-11-03, early on request:
   binary, man page, runtime, state, source checkout, `~/.config/nvimpager` (untracked in dotbare), the deploy
   recipe and the remaining references (~/.shell 0.62.2, tmux 0.27.1). With the rename to nvcat (0.10.0)
   its aliases and scripts move to nvcat (`vimcat`/`vc`, `vimpage`, `vimtail`/`vt`, fzf-tab, lesspipe, tmux
   `viewer.sh`); nvimpager stays installed for a week as a fallback. Then delete `~/.config/nvimpager`, `~/.shell/deploy/recipes/nvimpager.sh` and the
   installed binary, and untrack them in dotbare.
-- [x] **Replace nvimpager uses and aliases with nvcat.** (p2) [chore] Depends on paging mode below.
+- [x] **Replace nvimpager uses and aliases with nvcat.** (p2) [chore] (done 2026-11-03 02:48) Depends on paging mode below.
   `~/.shell/aliases/nvimpager.sh` defines `nvimpager` (wrapper), `vimcat`/`vc`, `vimpage`, `vimtail`/`vt`
   (`vt.nvim-log`, `vt.syslog`, ...), `vc.syn FT`, and `vc.tmux-keys` (stdin with `ft=tmux`). Other callers:
   `~/.shell/scripts/{vim-fzf-preview.sh,bat-list-preview,grc-list}`, `~/.shell/scripts/tools/vim-preview/`,
@@ -366,30 +366,30 @@ Reviewed: 2026-11-03
   whether nvcat gets a follow mode or `vimtail` stays on nvimpager. Done in ~/.shell 0.33.0 (aliases in `aliases/nvcat.sh`, `vimtail` on
   `nvcat -f`); only the deploy recipe and commented hyperfine examples still name nvimpager, for the removal
   item above.
-- [x] **Add a paging mode through less.** (p2) [feature] Render the complete document (as `--all` does) and pipe
+- [x] **Add a paging mode through less.** (p2) [feature] (done 2026-10-31 15:10) Render the complete document (as `--all` does) and pipe
   it into `${NVCAT_PAGER:-less -R}`; respect `$LESS`, and keep wide glyphs and RGB sequences intact.
   Output over the row limit (1,000 since 0.8.0) should fall back to a clear error rather than a truncated page.
-- [x] **Embedded Neovim pager.** (p3) [feature] Done in 0.6.0 as the default `--pager nvim`: Neovim runs on the
+- [x] **Embedded Neovim pager.** (p3) [feature] (done 2026-10-31 16:40) Done in 0.6.0 as the default `--pager nvim`: Neovim runs on the
   terminal with the same profile (no RPC attach needed), read-only, with live render-markdown, search,
   re-wrap on resize, and less-style keys; `--pager less` or `pager = "less"` keeps less.
-- [x] **Follow mode in the Neovim pager.** (p3) [feature] A tail/follow mode (`:checktime` on a timer, keep the
+- [x] **Follow mode in the Neovim pager.** (p3) [feature] (done 2026-10-31 19:50) A tail/follow mode (`:checktime` on a timer, keep the
   view at the end) to replace `vimtail`; see the nvimpager item above. Done: `-f`/`--follow` (inotify plus a
   1 s poll). Not done: following with `--pager less`, which only ever receives finished output.
-- [x] **The Neovim pager relies on render-markdown internals for its first frame.** (p3) [refactor]
+- [x] **The Neovim pager relies on render-markdown internals for its first frame.** (p3) [refactor] (done 2026-10-31 19:50)
   `profile.lua` calls `require("render-markdown.core.ui").updater.new(...):run()` so the first frame is
   rendered; `update()` defers through `vim.schedule` and shows raw text once. Falls back to `update()` if the
   internal changes; ask upstream for a synchronous render API.
-- [x] **Pager query warnings are untested.** (p3) [test] `M.pager` in `profile.lua` shows Tree-sitter query
+- [x] **Pager query warnings are untested.** (p3) [test] (done 2026-10-31 19:50) `M.pager` in `profile.lua` shows Tree-sitter query
   warnings with `vim.notify`, but `tests/pager.bats` never breaks a query. Add a case with a broken
   `queries/lua/highlights.scm` under `NVCAT_PARSER_DIR` and assert the notification and the regex fallback.
-- [x] **Auto paging by default.** (p2) [feature] Decided: `--paging=auto|always|never` (matching bat), default
+- [x] **Auto paging by default.** (p2) [feature] (done 2026-10-31 15:10) Decided: `--paging=auto|always|never` (matching bat), default
   `auto`: page with less when stdout is a terminal and the render is taller than the screen, otherwise cat.
   Treat `$FZF_PREVIEW_COLUMNS`/`LINES` and a `$NVIM` parent (Neovim terminal buffers, where Telescope's
   previewer gives the command a real TTY) as cat. `nvcat-dispatch` keeps forcing cat output.
 
 ### Releases (completed 2026-10-31)
 
-- [x] **No version file.** (p2) [chore] The version exists only as tag `v0.1.0` and README text. Add a
+- [x] **No version file.** (p2) [chore] (done 2026-10-31 14:55) The version exists only as tag `v0.1.0` and README text. Add a
   top-level `VERSION` (and have `--version` read it) so bumps have one source of truth.
-- [x] **README states a stale version.** (p3) [docs] `README.md:8` says `0.6.0` / `v0.6.0` while `VERSION` is
+- [x] **README states a stale version.** (p3) [docs] (done 2026-10-31 18:40) `README.md:8` says `0.6.0` / `v0.6.0` while `VERSION` is
   `0.7.0`. Point at `VERSION` and `nvcat --version` instead of repeating the number, so bumps cannot drift.
