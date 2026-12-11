@@ -19,11 +19,11 @@ Runtime (`just check`, or `nvcat --check`, verifies these and prints the version
 | Linux with Landlock | yes | kernel 6.17, ABI 7 | x86-64 |
 | Python | yes | 3.13.7 | 3.11 or later (`tomllib`); run as `/usr/bin/python3` |
 | msgpack (Python) | yes | 1.0.3 | `apt install python3-msgpack`, or `just deps` (pip, user install) |
-| Neovim | yes | 0.11.7, 0.12.6, v0.13.0-dev-1915+gc5641b2bfb | 0.11 or later; older versions are refused. `tests/nvim-versions` runs the suite on released versions |
+| Neovim | yes | 0.11.7, 0.12.6, v0.14.0-dev-5+ga130e44f5a | 0.11 or later; older versions are refused. `tests/nvim-versions` runs the suite on released versions |
 | render-markdown.nvim | yes | v8.14.0-2-g8e87953 | any plugin manager; found under `plugin_dirs` |
 | mini.icons | no | v0.18.0-5-g9e4c164 | icons need a Nerd Font |
 | Tree-sitter parsers | no | | Neovim bundles markdown and markdown_inline; code fences and other filetypes need their parsers |
-| bat | no | 0.26.1 | fallback renderer and `nvcat-dispatch` |
+| bat | no | 0.27.0 | fallback renderer and `nvcat-dispatch` |
 | less | no | 668 | `--pager less` (the default pager is the built-in Neovim one) |
 
 Development (`just check-dev`; the recipes need [just](https://github.com/casey/just)): bats 1.5 or later, `script` (util-linux), fzf, git; curl for `tests/nvim-versions`.

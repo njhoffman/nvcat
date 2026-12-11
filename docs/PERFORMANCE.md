@@ -1,99 +1,124 @@
 # Performance
 
-Where a render's time goes, measured with `nvcat --timings` (see the README) on 2026-10-31, NVIM
-v0.13.0-dev, 8 CPUs at a 1-minute load of about 2. Each figure is a median of three runs; expect +-20% from
+Where a render's time goes, measured with `nvcat --timings` (see the README) on 2026-12-11 with nvcat 0.40.0, NVIM
+v0.14.0-dev-5, 8 CPUs at a 1-minute load of 4 to 7. Each figure is a median of three runs; expect +-20% from
 the load on this desktop. Regenerate the per-filetype table with `benchmarks/filetypes`; the Markdown samples
 are tracked by `benchmarks/run` in [SYNTAX.md](../SYNTAX.md#markdown-rendering-benchmarks).
 
 ## Phases
 
-| Document | Mode | Total | Python imports | Startup | Open | Frames | of which render / redraw | RPC (Python) | ANSI | Neovim RSS |
+| Document | Mode | Total | Python imports | Startup | Open | Frames | of which render / queued / redraw | RPC (Python) | ANSI | Neovim RSS |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| tmux fixture, 4 lines | `--all` | 88 | 36 | 23 | 19 | 2 | 0 / 2 | 7 | 0 | 18 MiB |
-| benchmarks/medium.md, 353 lines | `--all` | 1031 | 41 | 33 | 55 | 861 | 329 / 479 | 33 | 21 | 59 MiB |
-| benchmarks/large.md, 888 lines | `--all` | 2043 | 45 | 65 | 53 | 1815 | 422 / 1241 | 79 | 49 | 67 MiB |
-| benchmarks/large.md | `--lines 40` | 487 | 39 | 23 | 46 | 371 | 230 / 129 | 7 | 2 | 43 MiB |
+| tmux fixture | `--all` | 91 | 32 | 28 | 17 | 3 | 0 / 0 / 2 | 2 | 0 | 17 MiB |
+| benchmarks/medium.md, 353 lines | `--all` | 753 | 31 | 25 | 27 | 641 | 608 / 62 / 28 | 11 | 10 | 60 MiB |
+| benchmarks/large.md, 888 lines | `--all` | 993 | 30 | 28 | 30 | 863 | 772 / 173 / 82 | 22 | 10 | 62 MiB |
+| benchmarks/large.md | `--lines 40` | 351 | 32 | 32 | 27 | 247 | 232 / 27 / 13 | 3 | 1 | 26 MiB |
 
-Milliseconds. Python's interpreter start (about 17 ms, `python3 -c pass`) comes before the first import and is
-not in the totals.
+Milliseconds. The parts of frames overlap. Python's
+interpreter start (about 17 ms, `python3 -c pass`) comes before the first import and is not in the totals.
 
 Findings, in order of what they cost:
 
-1. **Frames dominate Markdown.** Everything up to a ready Neovim (imports, startup, open) is about 130 ms for
-   any document; the rest is render-markdown's render and Neovim's redraw, which grow with the grid. Redraw is
-   the larger part on tall grids: 1.2 s of large.md's 2 s.
-2. **A Markdown frame signals three times but redraws once.** render-markdown calls `on.render` for three
-   updates: its forced `Initial` on attach, `BufWinEnter`, and nvcat's `Preview`. All three run before the first
-   scheduled `notify_ready`, so the first redraw does the work and the other two take about 0.1 ms
-   (`ready_callbacks` in `--timings` shows the count). Notifying once per token would save almost nothing, and
-   a signal sent between setting a new token and the resize would use up that token's only one. The cost was a
-   forced `Preview` running every handler a second time, 72 ms of large.md's 583 ms; since 0.26.0 it is not
-   forced, and `render_passes` in `--timings` is 1 plus one per resize.
-3. **Query compilation dominates cuda.** `vim.treesitter.start` takes about 390 ms for cuda (its highlights
+1. **Queries for embedded languages dominate Markdown.** Loading the parsers and compiling the queries of the
+   languages in code blocks (`frames: neovim injected languages`) takes 465 of large.md's 993 ms, and 190 of a
+   viewport's 351. It grows with the number of languages, not the length: medium.md pays as much as large.md.
+   The worker (see the README) pays it once, which is why its previews take about 80 ms.
+2. **Redraw no longer matters.** It was 1.2 s of large.md's 2 s on v0.13.0-dev-1915; Neovim's own fix (below)
+   left 82 ms.
+3. **Query compilation dominates cuda.** `vim.treesitter.start` takes about 370 ms for cuda (its highlights
    query inherits cpp's and c's), against 1-10 ms for most languages; `--syntax regex` renders the same file
-   in about 130 ms. nu, fennel and cue pay 30-40 ms the same way.
-4. **Injected languages load during parsing.** astro's 5-line fixture spends about 140 ms in `parse` loading
-   and compiling the TypeScript and CSS parsers and queries it injects; `parser load` covers only the root
-   language. pug, sxhkdrc, just and hyprlang show the same pattern at a smaller scale.
-5. **Startup is a fixed ~75 ms, half of it Python.** Python imports take about 40 ms (argparse and tomllib are
-   the largest, 8-9 ms each under `-X importtime`), Neovim before the profile 8 ms, setup 15 ms (theme 4,
-   render-markdown 5, icons 2-3, runtimepath 3). For the small files fzf previews mostly show, startup is
-   about 60% of the time, which is the case for a persistent worker (TODO.md).
-6. **Python's share is small.** Decoding redraw events and maintaining the grid is 7-80 ms, ANSI encoding up
-   to 50 ms on 900 rows: under 10% of a complete render.
-7. **Dispatch overhead is below the noise.** `nvcat-dispatch` minus `nvcat --all` ranges from -41 to
-   +71 ms with no pattern; the detection itself is a bash `case`.
-8. **Memory is modest.** Neovim peaks at 18-28 MiB for small files and about 60-70 MiB for 350-900-line
-   Markdown, Python at 18-33 MiB.
+   in about a third of the time. nu, fennel and cue pay 30-40 ms the same way.
+4. **Injected languages load during parsing elsewhere too.** astro's 5-line fixture spends about 225 ms in `parse`
+   on the TypeScript and CSS it injects, pug 114 ms, just 79 ms; `parser load` covers only the root language.
+5. **Startup is a fixed ~60 ms, half of it Python.** Python imports take about 30 ms, Neovim before the profile
+   10 ms, setup 15 ms. For the small files fzf previews mostly show, that is most of a fresh render.
+6. **Python's share is small.** Decoding redraw events, maintaining the grid and encoding ANSI take about 30 ms of
+   large.md's complete render, 3%; before 0.39.1 it was about 125 ms.
+7. **A Markdown frame signals three times but redraws once.** render-markdown calls `on.render` for three updates, all
+   before the first scheduled `notify_ready`, so the first redraw does the work (`ready_callbacks` in `--timings`
+   shows the count). `render_passes` is 1 plus one per resize.
+8. **Memory is modest.** Neovim peaks at 17-28 MiB for small files and about 60 MiB for 350-900-line Markdown,
+   Python at 17-21 MiB.
 
 ## Render time per filetype
 
 <!-- filetypes:start -->
 
-Recorded 2026-11-01T01:37Z, version 0.10.1 (33cdf70-dirty), load 2.08, NVIM v0.13.0-dev-1915+gc5641b2bfb, 5 runs per command. 80 columns, medians from hyperfine; regenerate with `benchmarks/filetypes`. Fixture: the file in `tests/fixtures/<filetype>`; large: that file repeated. Overhead is dispatch minus complete on the fixture. Query is `vim.treesitter.start` (query compilation), parse is the synchronous parse or the regex syntax load, frames is render and redraw, all from one `--timings-json` run of the large file.
+Recorded 2026-12-11T18:05Z, version 0.40.0 (e955ac6-dirty), load 1.41, NVIM v0.14.0-dev-5+ga130e44f5a, 3 runs per command. 80 columns, medians from hyperfine; regenerate with `benchmarks/filetypes`. Fixture: the file in `tests/fixtures/<filetype>`; large: that file repeated. Overhead is dispatch minus complete on the fixture. Query is `vim.treesitter.start` (query compilation), parse is the synchronous parse or the regex syntax load, frames is render and redraw, all from one `--timings-json` run of the large file.
 
 | Filetype | Engine | Fixture (ms) | Large lines | Large (ms) | Large regex (ms) | Large viewport (ms) | bat large (ms) | Dispatch overhead (ms) | Startup (ms) | Query (ms) | Parse (ms) | Frames (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| markdown | render-markdown | 271 | 504 | 536 | 283 | 368 | 60 | -4 | 94 | 0 | 0 | 379 |
-| helm | treesitter | 159 | 504 | 263 | 168 | 194 | 40 | 10 | 85 | 4 | 25 | 64 |
-| htmldjango | treesitter | 159 | 500 | 277 | 269 | 191 | 17 | 9 | 83 | 2 | 8 | 62 |
-| tmux | syntax | 134 | 500 | 214 | - | 139 | 12 | 45 | 92 | 0 | 10 | 29 |
-| kitty | treesitter | 146 | 500 | 340 | 204 | 197 | 12 | -14 | 82 | 6 | 54 | 79 |
-| hyprlang | treesitter | 217 | 504 | 383 | 181 | 229 | 14 | -3 | 86 | 1 | 45 | 146 |
-| i3config | syntax | 123 | 500 | 235 | - | 203 | 19 | 17 | 91 | 0 | 4 | 15 |
-| sxhkdrc | treesitter | 265 | 500 | 456 | 190 | 253 | 13 | -23 | 88 | 1 | 49 | 235 |
-| zathurarc | syntax | 120 | 500 | 176 | - | 128 | 12 | 10 | 87 | 0 | 3 | 9 |
-| neomuttrc | syntax | 170 | 500 | 223 | - | 162 | 13 | -13 | 81 | 0 | 13 | 38 |
-| muttrc | syntax | 147 | 500 | 250 | - | 148 | 13 | -13 | 81 | 0 | 7 | 34 |
-| rasi | treesitter | 134 | 500 | 197 | 184 | 147 | 14 | -4 | 83 | 2 | 2 | 17 |
-| readline | treesitter | 146 | 504 | 238 | 188 | 139 | 13 | -9 | 96 | 1 | 6 | 66 |
-| udevrules | treesitter | 135 | 500 | 389 | 235 | 203 | 16 | 2 | 84 | 2 | 16 | 162 |
-| xdefaults | syntax | 157 | 500 | 182 | - | 128 | 13 | 4 | 97 | 0 | 3 | 10 |
-| xcompose | treesitter | 120 | 501 | 302 | 203 | 158 | 13 | 8 | 85 | 1 | 9 | 116 |
-| systemd | syntax | 131 | 504 | 176 | - | 138 | 14 | 8 | 84 | 0 | 3 | 6 |
-| just | treesitter | 247 | 504 | 386 | 213 | 225 | 13 | -28 | 80 | 2 | 43 | 159 |
-| kdl | treesitter | 135 | 504 | 247 | 184 | 143 | 12 | 8 | 83 | 4 | 8 | 66 |
-| json5 | treesitter | 149 | 504 | 240 | 179 | 143 | 12 | -17 | 85 | 1 | 5 | 61 |
-| hjson | treesitter | 131 | 504 | 305 | 227 | 158 | 15 | 43 | 109 | 1 | 5 | 53 |
-| gotmpl | treesitter | 160 | 500 | 385 | 185 | 163 | 13 | 9 | 96 | 4 | 14 | 185 |
-| prisma | treesitter | 125 | 500 | 288 | 170 | 145 | 14 | 18 | 92 | 2 | 6 | 92 |
-| astro | treesitter | 481 | 500 | 728 | 574 | 509 | 12 | 22 | 79 | 4 | 145 | 237 |
-| mermaid | treesitter | 129 | 500 | 265 | 183 | 186 | 19 | 11 | 81 | 2 | 12 | 83 |
-| meson | treesitter | 157 | 501 | 303 | 172 | 172 | 15 | -21 | 83 | 3 | 10 | 128 |
-| nu | treesitter | 178 | 500 | 305 | 240 | 198 | 13 | -18 | 82 | 31 | 21 | 91 |
-| gleam | treesitter | 150 | 504 | 245 | 207 | 156 | 12 | -11 | 97 | 10 | 7 | 67 |
-| fennel | treesitter | 167 | 500 | 249 | 109 | 118 | 9 | -54 | 50 | 27 | 6 | 103 |
-| cuda | treesitter | 354 | 500 | 429 | 133 | 356 | 8 | -1 | 51 | 266 | 9 | 56 |
-| po | treesitter | 82 | 504 | 150 | 112 | 84 | 8 | -2 | 55 | 1 | 3 | 32 |
-| pug | treesitter | 166 | 504 | 310 | 107 | 183 | 8 | -5 | 58 | 4 | 50 | 163 |
-| ledger | treesitter | 85 | 500 | 162 | 106 | 92 | 9 | -4 | 59 | 1 | 8 | 59 |
-| beancount | treesitter | 81 | 500 | 151 | 118 | 100 | 8 | 7 | 53 | 1 | 4 | 42 |
-| dts | treesitter | 81 | 504 | 152 | 132 | 99 | 8 | 2 | 51 | 2 | 3 | 35 |
-| ebnf | treesitter | 87 | 500 | 180 | 118 | 96 | 8 | -7 | 51 | 1 | 4 | 71 |
-| cue | treesitter | 99 | 504 | 192 | 112 | 114 | 8 | 11 | 54 | 21 | 4 | 41 |
-| dhall | treesitter | 81 | 501 | 145 | 117 | 98 | 8 | 3 | 56 | 3 | 16 | 22 |
-| handlebars | treesitter | 110 | 504 | 180 | 154 | 116 | 8 | 1 | 63 | 2 | 5 | 58 |
-| conf | syntax | 84 | 501 | 110 | - | 79 | 8 | 1 | 53 | 0 | 2 | 4 |
+| markdown | render-markdown | 225 | 504 | 358 | 201 | 238 | 56 | 6 | 69 | 0 | 0 | 185 |
+| helm | treesitter | 151 | 504 | 240 | 131 | 167 | 61 | 14 | 68 | 3 | 30 | 10 |
+| htmldjango | treesitter | 145 | 500 | 252 | 217 | 155 | 31 | 18 | 69 | 2 | 9 | 8 |
+| log | treesitter | 117 | 500 | 144 | 164 | 123 | 27 | 16 | 64 | 1 | 1 | 3 |
+| tmux | syntax | 119 | 500 | 184 | - | 131 | 28 | 22 | 68 | 0 | 8 | 6 |
+| kitty | treesitter | 114 | 500 | 188 | 146 | 122 | 28 | 16 | 63 | 5 | 4 | 11 |
+| hyprlang | treesitter | 199 | 504 | 269 | 133 | 206 | 20 | 12 | 63 | 1 | 77 | 12 |
+| i3config | syntax | 113 | 500 | 151 | - | 116 | 22 | 25 | 69 | 0 | 3 | 3 |
+| sxhkdrc | treesitter | 201 | 500 | 310 | 127 | 208 | 21 | 24 | 66 | 0 | 78 | 14 |
+| zathurarc | syntax | 115 | 500 | 128 | - | 105 | 27 | 16 | 67 | 0 | 2 | 2 |
+| neomuttrc | syntax | 126 | 500 | 197 | - | 134 | 27 | 21 | 63 | 0 | 10 | 5 |
+| muttrc | syntax | 120 | 500 | 190 | - | 127 | 20 | 21 | 68 | 0 | 5 | 5 |
+| rasi | treesitter | 114 | 500 | 156 | 147 | 114 | 28 | 12 | 66 | 1 | 1 | 4 |
+| readline | treesitter | 123 | 504 | 173 | 131 | 117 | 26 | 14 | 68 | 1 | 3 | 8 |
+| udevrules | treesitter | 124 | 500 | 263 | 147 | 151 | 25 | 20 | 68 | 1 | 10 | 16 |
+| xdefaults | syntax | 116 | 500 | 136 | - | 122 | 27 | 17 | 67 | 0 | 2 | 2 |
+| xcompose | treesitter | 103 | 501 | 211 | 127 | 123 | 22 | 32 | 61 | 1 | 5 | 13 |
+| systemd | syntax | 115 | 504 | 142 | - | 118 | 30 | 17 | 70 | 0 | 2 | 1 |
+| just | treesitter | 208 | 504 | 292 | 189 | 208 | 38 | 15 | 66 | 2 | 79 | 14 |
+| kdl | treesitter | 120 | 504 | 192 | 149 | 131 | 27 | 16 | 62 | 3 | 6 | 9 |
+| json5 | treesitter | 112 | 504 | 172 | 148 | 120 | 24 | 15 | 63 | 0 | 3 | 8 |
+| hjson | treesitter | 115 | 504 | 152 | 126 | 116 | 28 | 16 | 62 | 0 | 2 | 5 |
+| gotmpl | treesitter | 134 | 500 | 264 | 144 | 147 | 22 | 19 | 66 | 2 | 6 | 17 |
+| prisma | treesitter | 115 | 500 | 185 | 124 | 115 | 27 | 18 | 66 | 1 | 4 | 10 |
+| astro | treesitter | 403 | 500 | 495 | 527 | 410 | 21 | 21 | 64 | 3 | 225 | 13 |
+| mermaid | treesitter | 111 | 500 | 192 | 145 | 145 | 27 | 24 | 65 | 2 | 8 | 10 |
+| meson | treesitter | 123 | 501 | 231 | 134 | 146 | 25 | 12 | 61 | 2 | 6 | 12 |
+| nu | treesitter | 167 | 500 | 262 | 218 | 181 | 28 | 18 | 66 | 36 | 13 | 12 |
+| gleam | treesitter | 125 | 504 | 196 | 134 | 129 | 26 | 12 | 65 | 8 | 4 | 10 |
+| fennel | treesitter | 169 | 500 | 350 | 127 | 178 | 27 | 10 | 66 | 38 | 6 | 17 |
+| cuda | treesitter | 504 | 500 | 611 | 196 | 500 | 27 | 8 | 78 | 371 | 5 | 13 |
+| po | treesitter | 117 | 504 | 172 | 135 | 116 | 28 | 11 | 70 | 0 | 2 | 7 |
+| pug | treesitter | 242 | 504 | 333 | 123 | 260 | 27 | 19 | 61 | 5 | 114 | 14 |
+| ledger | treesitter | 110 | 500 | 202 | 126 | 123 | 24 | 25 | 68 | 1 | 4 | 10 |
+| beancount | treesitter | 115 | 500 | 187 | 160 | 120 | 24 | 30 | 80 | 1 | 3 | 10 |
+| dts | treesitter | 119 | 504 | 197 | 133 | 126 | 24 | 14 | 66 | 3 | 2 | 9 |
+| ebnf | treesitter | 112 | 500 | 247 | 130 | 122 | 27 | 18 | 68 | 0 | 3 | 13 |
+| cue | treesitter | 154 | 504 | 221 | 118 | 158 | 38 | 14 | 70 | 33 | 6 | 9 |
+| dhall | treesitter | 119 | 501 | 207 | 123 | 150 | 28 | 17 | 68 | 3 | 18 | 10 |
+| handlebars | treesitter | 141 | 504 | 226 | 216 | 159 | 25 | 9 | 75 | 2 | 3 | 12 |
+| diff | treesitter | 117 | 500 | 145 | 156 | 118 | 28 | 11 | 65 | 1 | 1 | 4 |
+| dockerfile | treesitter | 203 | 500 | 321 | 225 | 207 | 33 | 17 | 59 | 1 | 80 | 13 |
+| yaml | treesitter | 217 | 504 | 309 | 142 | 225 | 40 | 20 | 59 | 22 | 76 | 14 |
+| asciidoc | syntax | 128 | 500 | 199 | - | 128 | 34 | 33 | 72 | 0 | 11 | 3 |
+| rst | treesitter | 188 | 500 | 219 | 367 | 198 | 35 | 4 | 68 | 14 | 3 | 3 |
+| lua | treesitter | 122 | 500 | 258 | 174 | 137 | 43 | 20 | 67 | 0 | 6 | 16 |
+| vim | treesitter | 156 | 501 | 183 | 246 | 157 | 32 | 2 | 81 | 21 | 2 | 5 |
+| go | treesitter | 140 | 501 | 195 | 147 | 141 | 48 | -6 | 83 | 13 | 2 | 6 |
+| rust | treesitter | 241 | 501 | 333 | 176 | 243 | 31 | 0 | 72 | 95 | 5 | 21 |
+| python | treesitter | 179 | 500 | 310 | 165 | 189 | 62 | 18 | 65 | 53 | 5 | 12 |
+| java | treesitter | 147 | 501 | 198 | 191 | 160 | 44 | 27 | 80 | 19 | 2 | 6 |
+| kotlin | treesitter | 238 | 500 | 336 | 153 | 248 | 53 | 17 | 67 | 119 | 6 | 11 |
+| nix | treesitter | 115 | 500 | 1652 | 190 | 1516 | 58 | 22 | 67 | 9 | 1437 | 10 |
+| zig | treesitter | 157 | 500 | 217 | 134 | 158 | 44 | 18 | 63 | 38 | 3 | 8 |
+| haskell | treesitter | 525 | 500 | 617 | 160 | 522 | 41 | 13 | 76 | 400 | 5 | 10 |
+| vue | treesitter | 475 | 500 | 601 | 239 | 485 | 66 | 8 | 71 | 3 | 337 | 20 |
+| sh | treesitter | 201 | 500 | 367 | 228 | 210 | 34 | 20 | 65 | 77 | 7 | 21 |
+| zsh | treesitter | 328 | 500 | 373 | 153 | 330 | 41 | 4 | 72 | 190 | 4 | 10 |
+| fish | treesitter | 118 | 500 | 180 | 137 | 123 | 46 | 4 | 64 | 6 | 4 | 10 |
+| javascript | treesitter | 243 | 500 | 339 | 142 | 232 | 42 | 17 | 74 | 121 | 4 | 10 |
+| typescript | treesitter | 354 | 500 | 436 | 182 | 373 | 77 | 5 | 62 | 225 | 3 | 9 |
+| cpp | treesitter | 484 | 500 | 545 | 217 | 476 | 75 | 27 | 71 | 373 | 5 | 11 |
+| c | treesitter | 169 | 500 | 246 | 203 | 165 | 60 | 3 | 73 | 42 | 6 | 10 |
+| scss | treesitter | 130 | 500 | 189 | 279 | 174 | 130 | 15 | 66 | 2 | 2 | 7 |
+| sql | treesitter | 272 | 500 | 339 | 188 | 260 | 47 | -1 | 71 | 124 | 8 | 13 |
+| cmake | treesitter | 148 | 500 | 241 | 156 | 182 | 41 | 17 | 91 | 37 | 4 | 12 |
+| graphql | treesitter | 120 | 500 | 170 | 144 | 140 | 32 | 24 | 77 | 1 | 3 | 7 |
+| php | treesitter | 273 | 500 | 336 | 303 | 318 | 67 | 21 | 81 | 136 | 17 | 4 |
+| ruby | treesitter | 286 | 500 | 403 | 350 | 343 | 43 | 19 | 103 | 203 | 69 | 15 |
+| html | treesitter | 130 | 500 | 239 | 256 | 152 | 43 | 30 | 69 | 2 | 6 | 14 |
+| conf | syntax | 130 | 501 | 151 | - | 133 | 17 | 13 | 83 | 0 | 2 | 2 |
 
 <!-- filetypes:end -->
 
@@ -150,13 +175,13 @@ reports the reason as `highlight_index` in `--timings`. Rerun `benchmarks/highli
 
 <!-- highlighter:start -->
 
-Recorded 2026-11-03T16:11Z by `benchmarks/highlighter` (nvcat 0.15.0, 49a798e-dirty), NVIM v0.13.0-dev-1915+gc5641b2bfb, load 4.16. Complete renders at 100 columns, medians of 3 runs per mode, the modes alternating. Milliseconds; on_range is the time inside Neovim's per-range highlighter callbacks.
+Recorded 2026-12-11T18:14Z by `benchmarks/highlighter` (nvcat 0.40.0, e955ac6-dirty), NVIM v0.14.0-dev-5+ga130e44f5a, load 6.97. Complete renders at 100 columns, medians of 3 runs per mode, the modes alternating. Milliseconds; on_range is the time inside Neovim's per-range highlighter callbacks.
 
 | Document | Lines | Highlight states | on_range calls, stock / indexed | on_range, stock | on_range, indexed | Render, stock | Render, indexed | Change |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| benchmarks/medium.md | 353 | 309 | 352 / 286 | 126 | 25 | 727 | 542 | -25% |
-| benchmarks/large.md | 888 | 707 | 887 / 716 | 603 | 41 | 1397 | 646 | -54% |
-| benchmarks/code.md | 546 | 125 | 545 / 504 | 79 | 30 | 523 | 495 | -5% |
-| 600-row table (generated) | 604 | 2,406 | 603 / 603 | 1750 | 64 | 2336 | 634 | -73% |
+| benchmarks/medium.md | 353 | 309 | 624 / 624 | 69 | 70 | 851 | 880 | +3% |
+| benchmarks/large.md | 888 | 707 | 1564 / 1564 | 134 | 121 | 1281 | 1274 | -1% |
+| benchmarks/code.md | 546 | 125 | 1010 / 1010 | 84 | 79 | 702 | 705 | +0% |
+| 600-row table (generated) | 604 | 2,406 | 1207 / 1207 | 225 | 183 | 1612 | 1608 | -0% |
 
 <!-- highlighter:end -->
