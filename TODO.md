@@ -3,7 +3,7 @@
 nvcat renders Markdown and about 400 other filetypes with the user's Neovim appearance, as cat, pager and fzf
 preview. Preserve that output while cutting preview latency and keeping it portable to other machines.
 
-Reviewed: 2026-11-03
+Reviewed: 2026-12-11
 
 ## CLI and fzf integration
 
@@ -140,6 +140,25 @@ Reviewed: 2026-11-03
   viewport of a 600-row table renders" (`--timeout 3`) fails with Neovim `v0.14.0-dev-5+ga130e44f5a`; `--lines 24`
   took 5.3 s, the complete output (`--all`) 1.8 s. 0.35.1 does the same; check whether the Neovim upgrade brought
   `conceal_lines` or the injection cost back (`highlight_index` is not applied on this build).
+  Cause (2026-12-11): Neovim e6c73a72e6 (2026-09-06, conceal-aware wrap) runs the Tree-sitter highlighter's `_on_conceal`
+  for each line whose height is measured: a parse plus a walk over all injected trees. `M.info()` in `profile.lua` measures the
+  whole document twice, even for a viewport. Large.md `--lines 40`: 1138 of 1797 ms; the November Neovim took 526 ms in all.
+  Fix tried in a scratch copy: in a viewport skip `total_height` and pass `max_height` for `remaining_height`. Output
+  identical on the samples and the table; large.md viewport 1854 to 714 ms, 600-row table 3802 to 298 ms.
+- [ ] **Complete output pays Neovim's per-line conceal hook.** (p2) [perf] (added 2026-12-11) The same `_on_conceal` costs 362 of
+  large.md's 1340 ms with `--all`. Dropping `_on_conceal` and `_on_conceal_line` from the highlighter's decoration provider gave
+  1414 to 1015 ms, and the 600-row table 1400 to 691 ms, with identical output on the samples. It may change wrapping where a
+  Tree-sitter query conceals text that render-markdown does not, so check that first, and consider reporting it to Neovim.
+- [ ] **Injected queries cost 180-460 ms per Markdown render.** (p2) [perf] (added 2026-12-11) Compiling them is the largest cost
+  left in a viewport: JavaScript about 107 ms, SQL 105, Rust 95, Bash 72, Python 50. Highlights are about two thirds, injections a
+  third. Dropping the nested injections queries saves 60-180 ms but changes the output. Neovim now also compiles highlights
+  eagerly when a child tree is added. `NVCAT_WORKER=1` avoids recompiling.
+- [ ] **The next benchmark baseline would be the regressed one.** (p2) [chore] (added 2026-12-11) 0.37.1 removed
+  `benchmarks/history.tsv`, so the rows from Neovim 0.13 that show the regression are only in git (`0293d52`). Restore them or
+  start the new history after the fix above.
+- [ ] **Performance docs describe an older Neovim.** (p3) [docs] (added 2026-12-11) `docs/PERFORMANCE.md` and the generated parts of
+  `SYNTAX.md` were measured on v0.13.0-dev-1915 with bat 0.26.1; the machine has v0.14.0-dev-5 and bat 0.27.0. The README's
+  tested versions stop at 0.13.0-dev too.
 
 - [ ] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27)
   `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`
