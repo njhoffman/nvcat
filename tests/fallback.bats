@@ -156,6 +156,32 @@ big_markdown() {
   [[ $stderr == *'exceeds 1000 screen rows (--lines renders a viewport)'* ]]
 }
 
+@test "complete output measures a long document only as far as the row limit" {
+  seq 1 1500 | sed 's/$/ text\n/' > "$BATS_TEST_TMPDIR/long.md"
+  run python3 - "$ROOT" "$BATS_TEST_TMPDIR/long.md" <<'PY'
+import os, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvim = os.environ.get("NVCAT_NVIM") or shutil.which("nvim")
+with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+  renderer = nvcat_cli.Renderer(nvim, nvcat_cli.find_paths(), temporary, 60, 40, 30)
+  limits, request = [], renderer.request
+  def spy(method, *arguments):
+    if "nvcat.info" in str(arguments):
+      limits.append(arguments[1])
+    return request(method, *arguments)
+  renderer.request = spy
+  try:
+    renderer.render(sys.argv[2], 60, 40, 1, True, {"filetype": "markdown", "lang": "markdown"})
+  except nvcat_cli.TooLarge as error:
+    print(error, limits)
+  finally:
+    renderer.close()
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = 'complete output exceeds 1000 screen rows (--lines renders a viewport) [[1001]]' ] || { echo "$output"; return 1; }
+}
+
 @test "over 1000 source lines fall back at once instead of waiting for a grid Neovim never makes" {
   # Neovim clamps 'lines' to 1000; a taller grid request used to wait for the budget or --timeout.
   seq 1 1010 > "$BATS_TEST_TMPDIR/long.txt"
