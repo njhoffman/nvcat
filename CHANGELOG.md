@@ -6,6 +6,19 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.7] - 2026-12-11
+
+### Fixed
+
+- `nvcat-dispatch` shows justfiles and CUE files with nvcat again. bat 0.27 claims both, and shows justfiles as Makefiles.
+  Run `just dispatch` (or `just install`) to regenerate it.
+- `NVCAT_WORKER=1`: after a document with a broken query, later previews come from the worker again instead of being
+  rendered twice. A changed `XDG_DATA_HOME` takes effect.
+- A terminal or fzf preview wider than 500 columns, narrower than 10 or taller than 1,000 lines is rendered at the nearest
+  size instead of refused.
+- `--pager ' '`, an unclosed quote in a pager, `~nosuchuser/x`, and config values of the wrong type no longer end in a
+  Python traceback.
+
 ## [0.37.6] - 2026-12-11
 
 ### Fixed

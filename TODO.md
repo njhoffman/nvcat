@@ -32,20 +32,24 @@ Reviewed: 2026-12-11
 - [x] **Hitting `--budget` or `--timeout` wastes another second.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 07:25) `Renderer._close` sends `qa!` and waits up to 1 s for a
   Neovim that is busy, which is why the limit was hit (`close` 1005 ms in `--timings`). Kill it at once in that case.
   Done in 0.37.4: `Renderer.waiting` tells that a wait was cut short, and `_close` then kills.
-- [ ] **After one query warning the worker serves nothing.** (p2) [bug] (added 2026-12-11) `M.reset()` keeps `M.warnings`, and the worker refuses any render
+- [x] **After one query warning the worker serves nothing.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `M.reset()` keeps `M.warnings`, and the worker refuses any render
   that has warnings, so one file with a broken query makes every later preview render twice until the worker restarts.
   Confirmed on one Neovim: a kdl warning came back for a justfile. Clear them in `reset()`, but report each again when it recurs.
-- [ ] **Three inputs end in a Python traceback.** (p3) [bug] (added 2026-12-11) `--pager ' '` (IndexError in `hyperlinks()`), `nvcat '~nosuchuser/x'`
+  Done in 0.37.7.
+- [x] **Three inputs end in a Python traceback.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `--pager ' '` (IndexError in `hyperlinks()`), `nvcat '~nosuchuser/x'`
   (RuntimeError, `expanduser()` outside the `try` in `input_path`) and `plugin_dirs = 3` in the config (TypeError).
+  Done in 0.37.7.
 - [ ] **nvcat killed while starting can leave its `/tmp/nvcat-*` directory.** (p3) [bug] (added 2026-12-11) 1 of 60 runs sent SIGKILL during startup left
   one, and fzf cancels previews all the time. Probably Neovim writing `nvim.log` while the cleanup child removes the directory,
   before its PID is registered. Retry the removal, or register the PID sooner.
 - [ ] **Non-Markdown stdin falls back to bat as Markdown.** (p3) [bug] (added 2026-12-11) Input with `vim: ft=lua` over a limit is shown by bat from
   `stdin.md`, with Markdown colors. Pass `--language`, or name the file after the filetype.
-- [ ] **The worker misses some environment changes.** (p3) [bug] (added 2026-12-11) `client_variable` in `nvcat_client.py` leaves out `XDG_DATA_HOME` and
+- [x] **The worker misses some environment changes.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `client_variable` in `nvcat_client.py` leaves out `XDG_DATA_HOME` and
   `PATH`, which decide the plugins, the parsers and the `nvim` found, so a running worker keeps the old ones. From reading.
-- [ ] **A terminal over 500 columns or under 10 is refused.** (p3) [bug] (added 2026-12-11) `COLUMNS=600 nvcat FILE` prints "Supported dimensions".
+  Done in 0.37.7 for `XDG_DATA_HOME`. Not `PATH`: shells differ in it, and each change would restart the worker.
+- [x] **A terminal over 500 columns or under 10 is refused.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `COLUMNS=600 nvcat FILE` prints "Supported dimensions".
   Clamp a detected size; refuse only an explicit `--columns` or `--lines`.
+  Done in 0.37.7.
 - [ ] **Use the worker for fzf previews by default?** (p3) [feature] (added 2026-12-11) large.md takes 135 ms from a warm worker against 700. A decision:
   it keeps a Neovim of up to 200 MiB running for 10 minutes, so perhaps only in `nvcat-dispatch` and `examples/`.
 - [ ] **`nvcat <(command)` fails.** (p3) [feature] (added 2026-12-11) Process substitution and other pipes give "broken symbolic link to pipe". Read
@@ -377,9 +381,10 @@ Reviewed: 2026-12-11
 
 ## Filetype support
 
-- [ ] **bat 0.27 claims `config.cue`, so its fixture test fails.** (p3) [test] (added 2026-12-11) `tests/dispatch.bats`
+- [x] **bat 0.27 claims `config.cue`, so its fixture test fails.** (p3) [test] (added 2026-12-11) (done 2026-12-11 08:25) `tests/dispatch.bats`
   "fixtures route to the filetype named by their directory": `nvcat-dispatch` hands `tests/fixtures/cue/config.cue` to
   bat. Rename the fixture or set `prefer_over_bat` on the `cue` entry in `filetypes.json`.
+  Done in 0.37.7 with `prefer_over_bat`, also for `just`: bat 0.27 shows justfiles as Makefiles.
 
 - [x] **SYNTAX.md has no regeneration script.** (p3) [chore] (done 2026-11-03 02:27) The Neovim-vs-bat comparison in `SYNTAX.md`
   was produced by an ad hoc Lua/Python scan plus hand review of extension collisions. `./gen-filetypes` now
