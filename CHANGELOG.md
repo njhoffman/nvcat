@@ -6,6 +6,16 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-11
+
+### Changed
+
+- `SYNTAX.md` has the benchmark results of 0.37.0.
+
+### Removed
+
+- The old benchmark history, `benchmarks/history.tsv`: the next `benchmarks/run` starts a new one.
+
 ## [0.37.0] - 2026-12-11
 
 ### Added

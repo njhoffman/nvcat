@@ -102,13 +102,18 @@ print('ok')"
   [ "$(sha1sum <"$ROOT/docs/PERFORMANCE.md")" = "$before" ]
 }
 
+# The recorded results; there is no history.tsv until the first recorded run.
+records() {
+  cksum "$ROOT/benchmarks/history.tsv" "$ROOT/SYNTAX.md" 2>/dev/null || true
+}
+
 @test "benchmarks/run records worker modes, from a worker that served them all" {
-  history=$(md5sum "$ROOT/benchmarks/history.tsv")
+  before=$(records)
   run --separate-stderr "$ROOT/benchmarks/run" --dry-run --runs 1 --max-load 1000
   [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
   [ "$(grep -c '| worker |' <<<"$output")" -eq 4 ]
   [ "$(grep -c '| worker-all |' <<<"$output")" -eq 4 ]
-  [ "$history" = "$(md5sum "$ROOT/benchmarks/history.tsv")" ]
+  [ "$(records)" = "$before" ]
   run with_script run "
 try:
   m.all_served({'previews': 3}, 4)
@@ -243,12 +248,12 @@ print('ok')"
 }
 
 @test "benchmarks/compare reports a ref against the working tree and records nothing" {
-  before=$(cksum "$ROOT/benchmarks/history.tsv" "$ROOT/SYNTAX.md")
+  before=$(records)
   run --separate-stderr "$ROOT/benchmarks/compare" HEAD --rounds 1 --sample small --mode viewport
   [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
   [[ ${lines[0]} == '| Sample | Mode | HEAD (ms) | Tree (ms) |'* ]]
   [[ ${lines[2]} == '| small | viewport | '* ]]
-  [ "$(cksum "$ROOT/benchmarks/history.tsv" "$ROOT/SYNTAX.md")" = "$before" ]
+  [ "$(records)" = "$before" ]
   run "$ROOT/benchmarks/compare" no-such-ref-here
   [ "$status" -eq 2 ]
   [[ $output == *'no such ref: no-such-ref-here'* ]]
