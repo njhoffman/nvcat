@@ -124,6 +124,19 @@ LUA
   [[ $output != *$'\e[?1049h'* ]]  # Neovim's TUI switches to the alternate screen; printing does not.
 }
 
+@test "a document clearly taller than the terminal opens the pager without rendering it first" {
+  # A Neovim that says how it was started (it cannot write a file): the first screen is nvim --embed, the pager is not.
+  printf '#!/bin/sh\ncase "$*" in *--version*) exec nvim "$@" ;; *--embed*) echo probed >&2 ;; *) echo paged ;; esac\n' \
+    >"$BATS_TEST_TMPDIR/nvim"
+  chmod +x "$BATS_TEST_TMPDIR/nvim"
+  for case in "11 text paged" "10 text probed" "41 markdown paged" "40 markdown probed"; do
+    read -r count filetype expected <<<"$case"
+    seq 1 "$count" >"$BATS_TEST_TMPDIR/file"
+    run script -qec "stty rows 10 cols 80; env -u NVIM -u FZF_PREVIEW_LINES -u FZF_PREVIEW_COLUMNS '$NVCAT' --nvim '$BATS_TEST_TMPDIR/nvim' --filetype $filetype '$BATS_TEST_TMPDIR/file'" /dev/null
+    [[ $output == *$expected* ]] || { echo "$case: $output"; return 1; }
+  done
+}
+
 @test "always opens the pager even for a short non-Markdown file, and q quits" {
   run timeout 30 bash -c "{ sleep 2; printf q; } | script -qec \"stty rows 20 cols 80; '$NVCAT' --paging=always '$FIXTURES/kdl/config.kdl'; echo rc=\\\$?\" /dev/null"
   [[ $output == *$'\e[?1049h'* ]]

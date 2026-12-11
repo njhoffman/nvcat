@@ -1228,10 +1228,11 @@ def run(args, timings):
       return emit(output, args, all_rows, pager, timings, temporary, fallback=True)
     if pager == "nvim" and wants_pager(args.paging, all_rows) and sys.stdout.isatty():
       restrict_writes(temporary)
-      if args.paging == "auto" or auto:
+      lines = min(terminal.lines, MAX_ROWS)
+      # Four times the screen's lines: a Markdown document that hides three quarters of them opens the pager needlessly.
+      if auto or (args.paging == "auto" and not taller(path, filetype, lines, margin=4)):
         # Probe with one screen: a document that fits is printed as is, a taller one opens the pager. With
         # --filetype auto the probe also checks Neovim's filetype before the pager, which cannot fall back.
-        lines = min(terminal.lines, MAX_ROWS)
         renderer = None
         try:
           renderer = Renderer(settings["nvim"], paths, temporary, width, lines, args.timeout, timings, args.syntax,
