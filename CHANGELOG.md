@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.38.2] - 2026-12-11
+
+### Fixed
+
+- Yanking in the nvim pager reaches the clipboard, where the text was lost with the pager. A yank that names a register
+  (`"ayy`) stays in it.
+
 ## [0.38.1] - 2026-12-11
 
 ### Added

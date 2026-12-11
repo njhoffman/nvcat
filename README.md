@@ -173,8 +173,8 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
 
 - **`nvim`** (default): the document opens in a read-only Neovim on your terminal, with the same profile,
   theme, and render-markdown options as the printed output. render-markdown stays live, Neovim search,
-  motions, and visual yank work, and resizing the terminal re-wraps the text. There is no 1,000-row limit
-  and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
+  motions, and yanking work (a yank goes to the clipboard, unless it names a register), and resizing the terminal re-wraps
+  the text. There is no 1,000-row limit and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
   never revealed. Keys added on top of Neovim's: `q` quits, `space`/`f` and `b` page down/up, `d`/`u`
   scroll half a page. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
   smooth scrolling or keys of your own (see [examples/pager-init.lua](examples/pager-init.lua)). `--columns` does not apply: the pager uses the terminal's width. In auto mode,

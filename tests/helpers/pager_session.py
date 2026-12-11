@@ -11,6 +11,7 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
   hup     SIGHUP to nvcat while the pager is open exits non-zero
   follow  --follow: appended lines appear, scrolling up pauses, G resumes, truncation reloads
   warning a broken lua highlights query is reported on screen, the file is colored, q exits 0
+  yank    yy reaches the clipboard, "ayy does not; q exits 0
   shows   the screen shows the text in $PAGER_EXPECT (from a pager_init, say); q exits 0
 Every scenario also checks that no Neovim started by this checkout outlives nvcat.
 Prints "ok" on success; otherwise the reason and the tail of the screen output, and exits 1.
@@ -162,6 +163,19 @@ if scenario == "unsafe-links":
 if scenario == "shows":
   # Any start, --follow's included: the text may appear wherever the pager opens.
   until(os.environ["PAGER_EXPECT"], 0, repr(os.environ["PAGER_EXPECT"]))
+  press("q")
+  finish(lambda status: status == 0)
+  print("ok")
+  sys.exit(0)
+
+if scenario == "yank":
+  # The pager_init's clipboard shows what it is given: a yank, but not one to a register.
+  until("PAGER_TOP", 0, "the first screen")
+  quiet()
+  until("COPIED=1[# PAGER_TOP]", press("yy"), "the yanked line in the clipboard")
+  press('"ayy')
+  quiet()
+  until("COPIED=2[# PAGER_TOP]", press("yy"), "the second yank in the clipboard, the one to a register not")
   press("q")
   finish(lambda status: status == 0)
   print("ok")

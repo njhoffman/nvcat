@@ -201,6 +201,21 @@ externally_paged() { [ "${lines[0]}" = ==PAGED== ] && [[ $output == *PAGER_BOTTO
   [[ $output == *'pager            less  [NVCAT_PAGER]'* ]]
 }
 
+@test "a yank goes to the clipboard, unless it names a register" {
+  cat > "$BATS_TEST_TMPDIR/init.lua" <<'LUA'
+return { apply = function()
+  local count = 0
+  local function copy(lines)
+    count = count + 1
+    vim.schedule(function() vim.api.nvim_echo({ { ("COPIED=%d[%s]"):format(count, lines[1]) } }, false, {}) end)
+  end
+  local function paste() return {} end
+  vim.g.clipboard = { name = "test", copy = { ["+"] = copy, ["*"] = copy }, paste = { ["+"] = paste, ["*"] = paste } }
+end }
+LUA
+  NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/init.lua session yank "$DOCUMENT" --paging=always
+}
+
 @test "pager_init runs after the pager's keys, so its mappings win, and its modules come from lua_path" {
   mkdir -p "$BATS_TEST_TMPDIR/lua"
   printf 'return { target = "G" }\n' > "$BATS_TEST_TMPDIR/lua/init_module.lua"

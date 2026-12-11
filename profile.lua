@@ -959,6 +959,17 @@ function M.pager(session)
   map("b", "<C-b>")
   map("d", "<C-d>")
   map("u", "<C-u>")
+  -- A register of this Neovim is gone when it quits, so what is yanked without naming one also goes to the clipboard.
+  -- Not with 'clipboard', which turns off Neovim's own choice of OSC 52 where there is no clipboard tool.
+  vim.api.nvim_create_autocmd("TextYankPost", {
+    group = vim.api.nvim_create_augroup("nvcat_clipboard", {}),
+    callback = function()
+      local event = vim.v.event
+      if event.operator == "y" and event.regname == "" and vim.fn.has("clipboard") == 1 then
+        vim.fn.setreg("+", event.regcontents, event.regtype)
+      end
+    end,
+  })
   -- After the keys, so that its mappings win. It is the user's code: a failure must not cost them the document.
   local init_error
   if session.paths.pager_init then
