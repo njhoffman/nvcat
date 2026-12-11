@@ -133,6 +133,37 @@ THEME
   [ "${#lines[@]}" -eq 20 ]
 }
 
+@test "a viewport counts rows only past its screen, and tells a document that fits from one that does not" {
+  # The document is 12 rows in the 60 columns used here: a wrapped paragraph, then a list.
+  doc=$BATS_TEST_TMPDIR/doc.md
+  { printf 'word %.0s' $(seq 1 30); echo; echo; for i in $(seq 1 8); do echo "- item $i"; done; } > "$doc"
+  full=$("$NVCAT" --paging=never --columns 60 --all -- "$doc")
+  rows=$(wc -l <<<"$full")
+  [ "$rows" -eq 12 ]
+  for lines in 1 2 5 $((rows - 1)) $rows $((rows + 1)) 40; do
+    viewport=$("$NVCAT" --paging=never --columns 60 --lines "$lines" -- "$doc")
+    [ "$viewport" = "$(head -n "$lines" <<<"$full")" ] || { echo "--lines $lines"; return 1; }
+  done
+  # From the end: only the rows that remain.
+  [ "$("$NVCAT" --paging=never --columns 60 --lines 5 --start-line 9 -- "$doc" | wc -l)" -eq 2 ]
+  run python3 - "$ROOT" "$doc" <<'PY'
+import os, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvim = os.environ.get("NVCAT_NVIM") or shutil.which("nvim")
+for lines in (11, 12, 13):  # What the pager's probe asks, at its edge.
+  with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+    renderer = nvcat_cli.Renderer(nvim, nvcat_cli.find_paths(), temporary, 60, lines, 4)
+    try:
+      _, info = renderer.render(sys.argv[2], 60, lines, 1, False, {"filetype": "markdown", "lang": "markdown"})
+    finally:
+      renderer.close()
+  print(lines, info["total_height"] <= lines)
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = $'11 False\n12 True\n13 True' ]
+}
+
 @test "back-to-back renders are not dropped by render-markdown's debounce" {
   # Two renders on one Neovim land well inside a 50 ms debounce window; a throttled update never signals.
   run python3 - "$ROOT" "$FIXTURES/markdown/sample.md" <<'PY'

@@ -668,12 +668,15 @@ function M.resized(token)
   M.update("PreviewResize", true)
 end
 
-function M.info()
+-- limit: the most rows worth counting, or nil to count the whole document. Neovim 0.14 (neovim#42370) parses each line
+-- it measures, so a viewport counts only a little past the screen. 0.11 has no max_height, and none of that cost.
+function M.info(limit)
+  local max_height = vim.fn.has("nvim-0.12") == 1 and limit or nil
   local view = vim.fn.winsaveview()
   local namespace = vim.api.nvim_get_namespaces()["render-markdown.nvim"]
   return {
-    total_height = vim.api.nvim_win_text_height(0, {}).all,
-    remaining_height = vim.api.nvim_win_text_height(0, { start_row = view.topline - 1 }).all,
+    total_height = vim.api.nvim_win_text_height(0, { max_height = max_height }).all,
+    remaining_height = vim.api.nvim_win_text_height(0, { start_row = view.topline - 1, max_height = max_height }).all,
     bottom_line = vim.fn.line("w$"),
     buffer_lines = vim.api.nvim_buf_line_count(0),
     width = vim.api.nvim_win_get_width(0),

@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.3] - 2026-12-11
+
+### Fixed
+
+- Viewports and fzf previews of long Markdown files are up to 2.6 times faster on Neovim 0.14, and large tables 10 times:
+  nvcat no longer measures the part of the document below the screen. `NVCAT_WORKER=1` previews gain the most.
+
 ## [0.37.2] - 2026-12-11
 
 ### Fixed

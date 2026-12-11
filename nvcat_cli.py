@@ -476,7 +476,8 @@ class Renderer:
     elif name == "msg_show" and args[0] in {"emsg", "echoerr", "lua_error"}:
       self.errors.append(concise("".join(part[1] for part in args[1])))
 
-  def wait_ready(self, token, width, height):
+  def wait_ready(self, token, width, height, limit=None):
+    """Neovim's facts once it has drawn the frame. limit: the most rows its document heights need to count, or None."""
     deadline = time.monotonic() + self.timeout
     try:
       while not any(item["token"] == token and item["width"] == width and item["height"] == height
@@ -491,7 +492,7 @@ class Renderer:
       raise
     # notify_ready redrew just before signalling, and grid events precede the notification on the channel.
     with self.timings.phase("frames: info"):
-      info = self.request("nvim_exec_lua", "return nvcat.info()", [])
+      info = self.request("nvim_exec_lua", "return nvcat.info(...)", [] if limit is None else [limit])
     # Plugins may leave v:errmsg set after a caught API error. Unhandled RPC/UI errors are authoritative.
     if self.errors:
       raise PreviewError("; ".join(self.errors))
@@ -508,7 +509,8 @@ class Renderer:
                         f"render with --filetype {filetype['name']}")
     rows, height = height, max(height, MIN_GRID_ROWS)
     with self.timings.phase("frames: first"):
-      info = self.wait_ready(self.token, width, height)
+      # A viewport only asks whether the document ends on this screen, so one row past it is enough.
+      info = self.wait_ready(self.token, width, height, None if all_rows else height + 1)
     resized = time.monotonic_ns()
     resizes = 0
     if all_rows:

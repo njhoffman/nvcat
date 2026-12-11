@@ -136,7 +136,7 @@ Reviewed: 2026-12-11
 
 ## Performance
 
-- [ ] **One screen of a 600-row Markdown table takes 5 s.** (p2) [bug] (added 2026-12-11) `tests/render.bats` "a
+- [x] **One screen of a 600-row Markdown table takes 5 s.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 06:32) `tests/render.bats` "a
   viewport of a 600-row table renders" (`--timeout 3`) fails with Neovim `v0.14.0-dev-5+ga130e44f5a`; `--lines 24`
   took 5.3 s, the complete output (`--all`) 1.8 s. 0.35.1 does the same; check whether the Neovim upgrade brought
   `conceal_lines` or the injection cost back (`highlight_index` is not applied on this build).
@@ -144,12 +144,12 @@ Reviewed: 2026-12-11
   6b98b23694 runs the Tree-sitter `_on_conceal` for each line whose height is measured: a parse plus a walk over all
   injected trees. `M.info()` in `profile.lua` measures the whole document twice, even for a viewport. The merge's parent
   renders the table's viewport in 287 ms, the merge in 3750. Upstream knows the cost (neovim#41913, #36030, both open).
-  Fix tried in a scratch copy: in a viewport skip `total_height` and pass `max_height` for `remaining_height`. Output
-  identical on the samples and the table; large.md viewport 1854 to 714 ms, 600-row table 3802 to 298 ms.
+  Done in 0.37.3: a viewport passes `max_height`, one row past the screen. Output identical to 0.37.2 on 291 files (693
+  renders); large.md viewport 1836 to 696 ms, in a worker 1618 to 135.
 - [ ] **Complete output pays Neovim's per-line conceal hook.** (p2) [perf] (added 2026-12-11) The same `_on_conceal` costs 362 of
-  large.md's 1340 ms with `--all`. It came with e6c73a72e6 in the same PR (1013 to 1431 ms). Dropping `_on_conceal` and `_on_conceal_line` from the highlighter's decoration provider gave
-  1414 to 1015 ms, and the 600-row table 1400 to 691 ms, with identical output on the samples. It may change wrapping where a
-  Tree-sitter query conceals text that render-markdown does not, so check that first, and consider reporting it to Neovim.
+  large.md's 1340 ms with `--all`. It came with e6c73a72e6 in the same PR (1013 to 1431 ms). Dropping the hook is not an option (tried 2026-12-11): it
+  is what lets Neovim wrap by the visible width, and without it 76 of the files tried wrapped early, counting hidden `**` and
+  link URLs. Its cost is a parse and a walk over all injected trees per row; a faster hook has to keep the same marks.
 - [ ] **Injected queries cost 180-460 ms per Markdown render.** (p2) [perf] (added 2026-12-11) Compiling them is the largest cost
   left in a viewport: JavaScript about 107 ms, SQL 105, Rust 95, Bash 72, Python 50. Highlights are about two thirds, injections a
   third. Dropping the nested injections queries saves 60-180 ms but changes the output. Neovim now also compiles highlights
