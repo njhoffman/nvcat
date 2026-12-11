@@ -164,6 +164,30 @@ PY
   [ "$output" = $'11 False\n12 True\n13 True' ]
 }
 
+@test "a document's filetype is set once, or again where nvcat's differs from Neovim's" {
+  printf '{{ .Values.name }}\n' > "$BATS_TEST_TMPDIR/plain.yaml"
+  run python3 - "$ROOT" "$FIXTURES/markdown/sample.md:markdown" "$FIXTURES/kdl/config.kdl:kdl" "$BATS_TEST_TMPDIR/plain.yaml:helm" <<'PY'
+import os, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvim = os.environ.get("NVCAT_NVIM") or shutil.which("nvim")
+with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+  renderer = nvcat_cli.Renderer(nvim, nvcat_cli.find_paths(), temporary, 60, 20, 8)
+  try:
+    renderer.request("nvim_exec_lua", "seen = {} vim.api.nvim_create_autocmd('FileType', { callback = function(event) "
+                     "if vim.bo[event.buf].buflisted then table.insert(seen, event.match) end end })", [])
+    for argument in sys.argv[2:]:
+      path, filetype = argument.rsplit(":", 1)
+      renderer.request("nvim_exec_lua", "nvcat.reset() seen = {}", [])
+      renderer.render(path, 60, 20, 1, False, {"filetype": filetype, "lang": filetype})
+      print(*renderer.request("nvim_exec_lua", "return seen", []))
+  finally:
+    renderer.close()
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = $'markdown\nkdl\nyaml helm' ] || { echo "$output"; return 1; }
+}
+
 @test "a viewport loads only the languages of its rows, unless the document may have HTML" {
   # The bundled parsers: c on the first screen, vim far below it.
   doc=$BATS_TEST_TMPDIR/doc.md html=$BATS_TEST_TMPDIR/html.md quoted=$BATS_TEST_TMPDIR/quoted.md

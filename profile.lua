@@ -634,9 +634,16 @@ local LOG_LINKS = {
   separator = "Comment", operator = "Operator", bracket = "Comment",
 }
 
+-- :edit has detected the filetype and run its autocommands, most of the time the same one: running them again takes 20 ms.
+local function set_filetype(filetype)
+  if vim.bo.filetype ~= filetype then
+    vim.bo.filetype = filetype
+  end
+end
+
 local function highlight(filetype, lang, syntax)
   local start = hrtime()
-  vim.bo.filetype = filetype
+  set_filetype(filetype)
   start = lap("open: filetype", start)
   local treesitter = syntax ~= "regex" and has_highlights(lang)
   start = lap("open: parser load", start)
@@ -734,7 +741,7 @@ local function load(path, spec, syntax, viewport)
   end
   if M.rendered then
     start = hrtime()
-    vim.bo.filetype = "markdown"
+    set_filetype("markdown")
     start = lap("open: filetype", start)
     if viewport and not may_have_html() then
       limit_injections(true)
