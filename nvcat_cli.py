@@ -1100,10 +1100,21 @@ def color_help(text):
   return "\n".join(lines)
 
 
+class ValidationFormatter(argparse.HelpFormatter):
+  """What argparse checks each option's help and metavar with. Choosing a color theme for that, as Python 3.14 does,
+  imports dataclasses and inspect: about 20 ms of every start."""
+
+  def _set_color(self, *_):
+    pass
+
+
 class HelpParser(argparse.ArgumentParser):
   def __init__(self, *arguments, **keywords):
     super().__init__(*arguments, **keywords)
     self.color = False  # Python 3.14's own help color would color what color_help() colors.
+
+  def _get_validation_formatter(self):  # Python 3.14; earlier versions neither call it nor have a theme.
+    return ValidationFormatter(prog=self.prog)
 
   def format_help(self):
     text = super().format_help()

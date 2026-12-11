@@ -43,6 +43,15 @@ setup() {
   [ "$newest" = "$VERSION" ]
 }
 
+@test "starting does not import Python's help colors, which no option needs" {
+  # _colorize is Python 3.14's; with it come dataclasses and inspect.
+  # A run that ends once its options are parsed (--version and --help do format text).
+  run --separate-stderr python3 -X importtime "$NVCAT" --lines 5 "$BATS_TEST_TMPDIR/missing"
+  [ "$status" -eq 1 ]
+  [[ $stderr == *'argparse'*'no such file'* ]]
+  ! grep -E '\| +(_colorize|dataclasses|inspect)$' <<<"$stderr"
+}
+
 @test "--help describes the command and not its code" {
   run "$ROOT/nvcat" --help
   [ "$status" -eq 0 ]
