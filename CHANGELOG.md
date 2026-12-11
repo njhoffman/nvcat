@@ -6,6 +6,16 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.4] - 2026-12-11
+
+### Fixed
+
+- One screen of a Markdown file (a viewport, an fzf preview) no longer loads the languages of code blocks further down:
+  415 instead of 690 ms on the medium benchmark sample. Documents with HTML blocks still load them all.
+- A Markdown file too long to render in full falls back to bat sooner, 1.2 instead of 6.3 s for 3,200 lines: nvcat stops
+  measuring it at the 1,000-row limit.
+- Reaching `--budget` or `--timeout`, or cancelling a busy render, no longer waits up to a second for Neovim to quit.
+
 ## [0.37.3] - 2026-12-11
 
 ### Fixed

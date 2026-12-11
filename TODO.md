@@ -25,11 +25,13 @@ Reviewed: 2026-12-11
 - [x] **Drop `index_highlighter` once Neovim fixes #42675.** (p3) [chore] (done 2026-11-09 14:08) Keep it off for the fixed versions
   (`tests/highlighter.bats` expects `on` for 0.12+) and drop the workaround notes. Fixed by neovim#42735;
   0.35.0 detects it (`root_range` in `prepare_highlight_states`) and reports `not needed`.
-- [ ] **A long Markdown file spends the whole budget measuring.** (p2) [bug] (added 2026-12-11) `--all` on 3,200 lines of Markdown takes 6.4 s to fall
+- [x] **A long Markdown file spends the whole budget measuring.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 07:25) `--all` on 3,200 lines of Markdown takes 6.4 s to fall
   back to bat (3.3 s through `nvcat-dispatch`): after drawing 1,000 rows, `M.info()` measures the rest, 4.3 s on Neovim 0.14.
   Pass `max_height` of `MAX_ROWS + 1` for complete output as well: the answer is "too tall" past that.
-- [ ] **Hitting `--budget` or `--timeout` wastes another second.** (p2) [bug] (added 2026-12-11) `Renderer._close` sends `qa!` and waits up to 1 s for a
+  Done in 0.37.4: 3,200 lines fall back after 1.2 s instead of 6.3 (with the next item).
+- [x] **Hitting `--budget` or `--timeout` wastes another second.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 07:25) `Renderer._close` sends `qa!` and waits up to 1 s for a
   Neovim that is busy, which is why the limit was hit (`close` 1005 ms in `--timings`). Kill it at once in that case.
+  Done in 0.37.4: `Renderer.waiting` tells that a wait was cut short, and `_close` then kills.
 - [ ] **After one query warning the worker serves nothing.** (p2) [bug] (added 2026-12-11) `M.reset()` keeps `M.warnings`, and the worker refuses any render
   that has warnings, so one file with a broken query makes every later preview render twice until the worker restarts.
   Confirmed on one Neovim: a kdl warning came back for a justfile. Clear them in `reset()`, but report each again when it recurs.
@@ -185,11 +187,13 @@ Reviewed: 2026-12-11
   eagerly when a child tree is added. `NVCAT_WORKER=1` avoids recompiling.
 - [x] **The next benchmark baseline would be the regressed one.** (p2) [chore] (added 2026-12-11) (done 2026-12-11 06:13) 0.37.1 removed
   `benchmarks/history.tsv`. Restored from `0293d52` in 0.37.2.
-- [ ] **One screen compiles every fenced language in the document.** (p1) [perf] (added 2026-12-11) The installed `markdown` injections query
+- [x] **One screen compiles every fenced language in the document.** (p1) [perf] (added 2026-12-11) (done 2026-12-11 07:25) The installed `markdown` injections query
   marks `html_block` as `injection.combined`, and with any combined pattern Neovim (0.11 to 0.14) scans the whole document for
   injections, whatever range is asked for. Without it, large.md `--lines 40` takes 426 instead of 706 ms, medium.md 413 instead
   of 697, code.md 518 instead of 682. `tune_markdown_queries` in `profile.lua` can drop it with `rewrite_query`. Text stays the
   same; a lone closing tag (`</details>`) loses a color (28 of 1036 renders), so keep the pattern when the document has HTML.
+  Done in 0.37.4, without the color change: for a viewport of a document with no line that could start an HTML block, `profile.lua`
+  clears the query's `has_combined_injections`. Output identical on 291 files (1,039 renders). Documents with HTML are as before.
 - [ ] **A long document starts Neovim twice in the terminal.** (p2) [perf] (added 2026-12-11) With `--paging=auto`, `run()` renders a screen to see
   whether the document fits, then starts the pager from nothing. First text of large.md after 1413 ms against 820 with
   `--paging=always`, nvcat_cli.py 476 against 333. Skip the probe when the source is clearly taller than the screen (non-Markdown:
