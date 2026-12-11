@@ -182,7 +182,7 @@ PY
   [ "$output" = 'complete output exceeds 1000 screen rows (--lines renders a viewport) [[1001]]' ] || { echo "$output"; return 1; }
 }
 
-@test "a busy Neovim is killed at once when a limit is reached, an idle one quits" {
+@test "closing Neovim does not wait for it, busy or idle" {
   run python3 - "$ROOT" <<'PY'
 import os, shutil, sys, tempfile, time
 sys.path.insert(0, sys.argv[1])
@@ -201,7 +201,7 @@ for busy in (True, False):
     print(renderer.process.returncode, renderer.timings.phases["close"] < 900)
 PY
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$output" = $'timed out\n-9 True\n0 True' ] || { echo "$output"; return 1; }
+  [ "$output" = $'timed out\n-9 True\n-9 True' ] || { echo "$output"; return 1; }
 }
 
 @test "outside Markdown there is no row limit: every line of a long file, the same on any screen" {

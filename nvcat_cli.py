@@ -368,7 +368,6 @@ class Renderer:
     self.timeout = timeout
     self.budget_deadline = None  # Overall deadline for complete output, see complete()
     self.info = None  # Neovim's facts about the last complete document.
-    self.waiting = False  # For Neovim, until it says something; still so after giving up on it.
     self.watch = None  # A worker's client connection: its closing cancels the render.
     self.flushes = 0
     self.unpacker = msgpack.Unpacker(raw=False, strict_map_key=False)
@@ -416,7 +415,6 @@ class Renderer:
     return PreviewError("Neovim exited before completing the preview. " + diagnostic)
 
   def pump(self, deadline):
-    self.waiting = True
     budgeted = self.budget_deadline is not None and self.budget_deadline < deadline
     remaining = (self.budget_deadline if budgeted else deadline) - time.monotonic()
     readers = [self.process.stdout] + ([self.watch] if self.watch else [])
@@ -426,7 +424,6 @@ class Renderer:
         raise ClientGone()
       self.watch = None  # Bytes a client should not send: readable for good, so stop looking rather than spin.
       if remaining > 0 and self.process.stdout not in readable:
-        self.waiting = False
         return
     if remaining <= 0 or self.process.stdout not in readable:
       detail = ("; Neovim reported: " + "; ".join(self.errors)) if self.errors else ""
@@ -434,7 +431,6 @@ class Renderer:
         raise TooLarge("complete output took longer than the budget (--budget)" + detail)
       raise TimedOut(f"Neovim did not answer within the {self.timeout} s timeout (--timeout)" + detail)
     received = time.monotonic_ns()
-    self.waiting = False
     data = os.read(self.process.stdout.fileno(), 65536)
     self.timings.facts["redraw_bytes"] = self.timings.facts.get("redraw_bytes", 0) + len(data)
     if not data:
@@ -726,19 +722,10 @@ class Renderer:
 
   def _close(self):
     if self.process and self.process.poll() is None:
-      try:
-        # Waiting still: a limit or a signal ended that, and a busy Neovim would not get to qa!. It has nothing to save.
-        quit_neovim = not self.waiting
-        if quit_neovim:
-          self.process.stdin.write(msgpack.packb([2, "nvim_command", ["qa!"]], use_bin_type=True))
-          self.process.stdin.flush()
-        self.process.wait(timeout=1 if quit_neovim else 0)
-      except (OSError, subprocess.TimeoutExpired):
-        try:
-          os.killpg(self.process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-          pass
-        self.process.wait()
+      # It has nothing to save, and qa! takes 3 to 15 ms, or longer when it is busy.
+      with contextlib.suppress(ProcessLookupError):
+        os.killpg(self.process.pid, signal.SIGKILL)
+      self.process.wait()
     if self.process:
       try:
         self.process.stdin.close()
@@ -883,16 +870,19 @@ def register_child(pid):
     os.write(CLEANUP_PIPE, f"{pid}\n".encode())
 
 
-def cleanup_child(directory, pipe):
-  """Body of run_directory()'s child: wait for the parent to exit (end-of-file on the pipe), give the
-  registered Neovims CLEANUP_GRACE seconds to exit and kill those still running, then remove the directory.
-  Neovim may stay running when its run directory is removed under it (0.12), so the order matters."""
-  pidfds, pending = [], b""
+def cleanup_child(pipe):
+  """Body of run_directory()'s child: wait for the parent to exit (end-of-file on the pipe, whose first line is the
+  directory and the others PIDs), give the registered Neovims CLEANUP_GRACE seconds to exit and kill those still
+  running, then remove the directory. Neovim may stay running when its run directory is removed under it (0.12), so the order matters."""
+  directory, pidfds, pending = None, [], b""
   while chunk := os.read(pipe, 4096):
     pending += chunk
     *complete, pending = pending.split(b"\n")
     for line in complete:
       try:
+      if directory is None:
+        directory = os.fsdecode(line)
+        continue
         pidfds.append(os.pidfd_open(int(line)))  # Taken while the process exists, so its PID cannot be reused.
       except (OSError, ValueError):
         pass  # Already gone.
@@ -904,7 +894,13 @@ def cleanup_child(directory, pipe):
         select.select([pidfd], [], [], 1)
       except OSError:
         pass
-  shutil.rmtree(directory, ignore_errors=True)
+  # A Neovim that was starting is not registered, and may write its log while the directory is removed.
+  deadline = time.monotonic() + CLEANUP_GRACE
+  while directory:
+    shutil.rmtree(directory, ignore_errors=True)
+    if not os.path.exists(directory) or time.monotonic() > deadline:
+      break
+    time.sleep(0.05)
 
 
 @contextlib.contextmanager
@@ -914,7 +910,6 @@ def run_directory():
   exited: its pipe reaches end-of-file on any exit, including SIGKILL. Neovims passed to register_child() are
   stopped first."""
   global CLEANUP_PIPE
-  directory = tempfile.mkdtemp(prefix="nvcat-", dir="/tmp")
   read_end, write_end = os.pipe()  # Not inherited by Neovim, bat or pagers (O_CLOEXEC).
   if os.fork() == 0:
     try:
@@ -926,12 +921,15 @@ def run_directory():
         os.dup2(null, descriptor)  # Release stdout, so fzf and pipes see end-of-file when nvcat exits.
       os.closerange(3, read_end)
       os.closerange(read_end + 1, 1 << 16)
-      cleanup_child(directory, read_end)
+      cleanup_child(read_end)
     finally:
       os._exit(0)
   os.close(read_end)
   CLEANUP_PIPE = write_end
   try:
+  # Only now, as the fork takes a while: a SIGKILL before the child knows the directory leaves it behind.
+  directory = tempfile.mkdtemp(prefix="nvcat-", dir="/tmp")
+  os.write(write_end, f"{directory}\n".encode())
     yield directory
   finally:
     CLEANUP_PIPE = None

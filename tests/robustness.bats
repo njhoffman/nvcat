@@ -259,6 +259,28 @@ run_dirs_removed() {
   run_dirs_removed "$before"
 }
 
+@test "the run directory is removed although a starting Neovim writes into it meanwhile" {
+  run python3 - "$ROOT" <<'PY'
+import os, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+directory = tempfile.mkdtemp(prefix="nvcat-test.")
+remove, calls = nvcat_cli.shutil.rmtree, []
+def refilled(path, **options):
+  remove(path, **options)
+  calls.append(path)
+  if len(calls) < 3:  # As if its log had been written after the files were listed.
+    os.mkdir(path)
+nvcat_cli.shutil.rmtree = refilled
+read_end, write_end = os.pipe()
+os.write(write_end, f"{directory}\n".encode())
+os.close(write_end)
+nvcat_cli.cleanup_child(read_end)
+print(len(calls), os.path.exists(directory))
+PY
+  [ "$output" = '3 False' ] || { echo "$output"; return 1; }
+}
+
 @test "a Neovim that outlives a SIGKILLed nvcat is stopped before its run directory is removed" {
   # Neovim 0.12 stays running when its run directory disappears under it; the cleanup child waits for, then
   # kills, the Neovims nvcat registered, and removes the directory last.

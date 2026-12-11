@@ -7,6 +7,7 @@ Usage: fzf_session.py FILE... (at least three; each must contain <NAME>_TOP and 
 where the markers are given as MARKERS=TOP1,BOTTOM1;TOP2,BOTTOM2;... in the environment).
 """
 
+import atexit
 import fcntl
 import json
 import os
@@ -14,6 +15,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -29,6 +31,7 @@ markers = [pair.split(",") for pair in os.environ["MARKERS"].split(";")]
 assert len(files) >= 3 and len(markers) == len(files), "need three files and a marker pair for each"
 baseline = embedded_nvims()
 work = Path(tempfile.mkdtemp(prefix="nvcat-fzf-"))
+atexit.register(shutil.rmtree, work, ignore_errors=True)
 log = work / "dimensions.jsonl"
 wrapper = work / "preview"
 wrapper.write_text(f"""#!/usr/bin/python3
