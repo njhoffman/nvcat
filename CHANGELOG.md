@@ -6,6 +6,21 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-11
+
+### Added
+
+- `nvcat <(command)` shows a command's output, as a pipe into nvcat does.
+
+### Changed
+
+- nvcat exits a little sooner, as it no longer waits for Neovim to quit.
+
+### Fixed
+
+- An nvcat killed while it starts, as fzf does to previews, leaves no directory in `/tmp`.
+- Where bat takes over, input from stdin has the colors of its own filetype instead of Markdown's.
+
 ## [0.38.2] - 2026-12-11
 
 ### Fixed

@@ -81,8 +81,8 @@ def request_from(arguments):
       return None
     else:
       file = argument
-  # nvcat decides the rest: stdin, and a budget that is off or makes no sense.
-  if not file or file == "-" or not 0 < budget < 3600:
+  # nvcat decides the rest: stdin, a pipe (its path would be another file in the worker), and a budget that is off or makes no sense.
+  if not file or file == "-" or file.startswith(("/dev/fd/", "/proc/self/fd/")) or not 0 < budget < 3600:
     return None
   return {"path": os.path.abspath(file), "filetype": filetype, "complete": complete, "budget": budget if complete else None}
 

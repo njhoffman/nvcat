@@ -51,6 +51,17 @@ setup() {
   [ -z "$stderr" ]
 }
 
+@test "stdin of another filetype than Markdown falls back as that, unless bat does not know it" {
+  printf -- '-- vim: ft=lua\nlocal x = 1\n' >"$BATS_TEST_TMPDIR/lua"
+  lua=$(bat --color=always --paging=never --style=plain --decorations=always --strip-ansi=always --language=lua "$BATS_TEST_TMPDIR/lua")
+  run --separate-stderr bash -c "'$NVCAT' --paging=never --color always --columns 80 --all --budget 0.000001 - < '$BATS_TEST_TMPDIR/lua'"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$lua" ] || { printf '%q\n' "$output" "$lua"; return 1; }
+  run --separate-stderr bash -c "'$NVCAT' --paging=never --color never --all --budget 0.000001 --filetype nosuchft - < '$BATS_TEST_TMPDIR/lua'"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'-- vim: ft=lua\nlocal x = 1' ]
+}
+
 @test "stdin falls back too" {
   run --separate-stderr bash -c "'$NVCAT' --paging=never --columns 80 --budget 0.000001 - < '$FIXTURES/markdown/sample.md'"
   [ "$status" -eq 0 ]

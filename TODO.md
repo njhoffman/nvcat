@@ -39,11 +39,14 @@ Reviewed: 2026-12-11
 - [x] **Three inputs end in a Python traceback.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `--pager ' '` (IndexError in `hyperlinks()`), `nvcat '~nosuchuser/x'`
   (RuntimeError, `expanduser()` outside the `try` in `input_path`) and `plugin_dirs = 3` in the config (TypeError).
   Done in 0.37.7.
-- [ ] **nvcat killed while starting can leave its `/tmp/nvcat-*` directory.** (p3) [bug] (added 2026-12-11) 1 of 60 runs sent SIGKILL during startup left
+- [x] **nvcat killed while starting can leave its `/tmp/nvcat-*` directory.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) 1 of 60 runs sent SIGKILL during startup left
   one, and fzf cancels previews all the time. Probably Neovim writing `nvim.log` while the cleanup child removes the directory,
   before its PID is registered. Retry the removal, or register the PID sooner.
-- [ ] **Non-Markdown stdin falls back to bat as Markdown.** (p3) [bug] (added 2026-12-11) Input with `vim: ft=lua` over a limit is shown by bat from
+  Done in 0.39.0: the removal is retried, and the cleanup process starts before the directory is made. None left by 1,200
+  runs killed at random times.
+- [x] **Non-Markdown stdin falls back to bat as Markdown.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 11:07) Input with `vim: ft=lua` over a limit is shown by bat from
   `stdin.md`, with Markdown colors. Pass `--language`, or name the file after the filetype.
+  Done in 0.39.0 (`--language`, where bat knows it).
 - [x] **The worker misses some environment changes.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `client_variable` in `nvcat_client.py` leaves out `XDG_DATA_HOME` and
   `PATH`, which decide the plugins, the parsers and the `nvim` found, so a running worker keeps the old ones. From reading.
   Done in 0.37.7 for `XDG_DATA_HOME`. Not `PATH`: shells differ in it, and each change would restart the worker.
@@ -52,8 +55,9 @@ Reviewed: 2026-12-11
   Done in 0.37.7.
 - [ ] **Use the worker for fzf previews by default?** (p3) [feature] (added 2026-12-11) large.md takes 135 ms from a warm worker against 700. A decision:
   it keeps a Neovim of up to 200 MiB running for 10 minutes, so perhaps only in `nvcat-dispatch` and `examples/`.
-- [ ] **`nvcat <(command)` fails.** (p3) [feature] (added 2026-12-11) Process substitution and other pipes give "broken symbolic link to pipe". Read
+- [x] **`nvcat <(command)` fails.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:07) Process substitution and other pipes give "broken symbolic link to pipe". Read
   them as stdin is read.
+  Done in 0.39.0, for the pipes of a shell; a named pipe, which can block, is still refused.
 - [ ] **nvcat takes one file.** (p3) [feature] (added 2026-12-11) `nvcat a b` is a usage error, where cat and bat print both.
 - [ ] **DEVELOPMENT.md lists only some of the code.** (p3) [docs] (added 2026-12-11) The runtime table lacks `config.py`, `filetypes.py` and the worker's
   two files, and the syntax check parses `nvcat` and `readonly.py`, not `nvcat_cli.py`.
@@ -235,8 +239,9 @@ Reviewed: 2026-12-11
   Done in 0.38.1. The counts showed the index of 0.37.5 rebuilt 545 times in one complete render; fixed (`parse_ahead`).
 - [ ] **The worker wipes the last document while the next one waits.** (p3) [perf] (added 2026-12-11) `nvcat.reset()` takes 15-18 ms at the start of a
   50-70 ms preview. Run it after replying.
-- [ ] **Neovim is closed before the output is written.** (p3) [perf] (added 2026-12-11) `run()` waits for `qa!` (3-15 ms) before `emit()`. Write first, or
+- [x] **Neovim is closed before the output is written.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:07) `run()` waits for `qa!` (3-15 ms) before `emit()`. Write first, or
   kill Neovim, which has nothing to save (justfile fixture 224 to 216 ms).
+  Done in 0.39.0: killed. About 2 ms for a small file, 45 for large.md.
 - [ ] **Python's share of complete output.** (p3) [perf] (added 2026-12-11) On 890 rows, decoding the grid takes 80 ms and `ansi()` 71. `ansi()` builds a
   list for each trailing blank cell and looks up the highlight again; a "visible when blank" flag per highlight avoids it. Not tried.
 - [ ] **One very long line takes over 4 s.** (p3) [perf] (added 2026-12-11) `--lines 40` on a 319 KB one-line JavaScript file: 4.3 of 4.7 s is Neovim's

@@ -18,6 +18,7 @@ import select
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -758,6 +759,14 @@ def input_path(argument):
   return resolved
 
 
+def is_pipe(argument):
+  """Whether the file argument is a pipe the shell opened, as <(command) is. A named pipe is not read: it can block."""
+  try:
+    return str(argument).startswith(("/dev/fd/", "/proc/self/fd/")) and stat.S_ISFIFO(os.stat(argument).st_mode)
+  except OSError:
+    return False
+
+
 def resolve_filetype(name, path):
   """Return {"filetype", "lang"} for Neovim, or None to let Neovim detect the filetype, or for --filetype auto
   {"accept": filetypes, "name"}: Neovim detects, and any other result goes to bat. --filetype any accepts every
@@ -781,9 +790,9 @@ def resolve_filetype(name, path):
   return {"filetype": entry["filetype"], "lang": entry.get("lang", entry["filetype"])}
 
 
-def fallback_bat(path, width, filetype, start_line=1, height=None, color=True):
+def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False):
   """bat's rendering of path, without the file's own escape sequences; with height, only the viewport of that many
-  rows from start_line."""
+  rows from start_line. named: the filetype does not come from the path, so bat has to be told it, if it knows it."""
   command = ["bat", f"--color={'always' if color else 'never'}", "--paging=never", "--style=plain",
              f"--terminal-width={width}"]
   if filetypes.bat_strips_ansi():
@@ -794,7 +803,12 @@ def fallback_bat(path, width, filetype, start_line=1, height=None, color=True):
   if height:
     command.append(f"--line-range={start_line}:{start_line + height - 1}")
   command += ["--", str(path)]
-  output = subprocess.run(command, stdout=subprocess.PIPE, check=True).stdout
+  result = None
+  if named and filetype and filetype != "markdown":
+    result = subprocess.run([*command[:1], f"--language={filetype}", *command[1:]], capture_output=True)
+  if result is None or result.returncode:
+    result = subprocess.run(command, stdout=subprocess.PIPE, check=True)
+  output = result.stdout
   output = (UNSAFE_COLORED if color else UNSAFE_PLAIN).sub(b"", output)
   return b"".join(output.splitlines(keepends=True)[:height]) if height else output
 
@@ -879,10 +893,10 @@ def cleanup_child(pipe):
     pending += chunk
     *complete, pending = pending.split(b"\n")
     for line in complete:
-      try:
       if directory is None:
         directory = os.fsdecode(line)
         continue
+      try:
         pidfds.append(os.pidfd_open(int(line)))  # Taken while the process exists, so its PID cannot be reused.
       except (OSError, ValueError):
         pass  # Already gone.
@@ -926,10 +940,10 @@ def run_directory():
       os._exit(0)
   os.close(read_end)
   CLEANUP_PIPE = write_end
-  try:
   # Only now, as the fork takes a while: a SIGKILL before the child knows the directory leaves it behind.
   directory = tempfile.mkdtemp(prefix="nvcat-", dir="/tmp")
   os.write(write_end, f"{directory}\n".encode())
+  try:
     yield directory
   finally:
     CLEANUP_PIPE = None
@@ -1048,7 +1062,7 @@ def main():
     return check(installed=True)
   parser.add_argument("-v", "--version", action="version", version=f"nvcat {version()}")
   parser.add_argument("file", type=Path, nargs="?",
-                      help="File to render, or - for stdin; without one, stdin when it is not a terminal")
+                      help="File to render (or a pipe, as <(command) is), or - for stdin; without one, stdin when it is not a terminal")
   parser.add_argument("--filetype", help="Neovim filetype; defaults to the filetypes.json match, then Neovim "
                       "detection, then markdown (stdin: a modeline, then markdown). auto: Neovim detects, and a filetype "
                       "outside nvcat's tables goes to bat (as for --fallback). any: as without it, and a file "
@@ -1263,15 +1277,16 @@ def run(args, timings):
   paths = find_paths(settings)
   start = timings.since("config", start)
   with run_directory() as temporary:
-    if str(args.file) == "-":
-      path = Path(temporary) / "stdin.md"
-      with open(path, "wb") as handle:
-        handle.write(sys.stdin.buffer.read(MAX_BYTES + 1))
+    pipe = is_pipe(args.file)
+    stdin = pipe or str(args.file) == "-"
+    if stdin:
+      path = Path(temporary) / "stdin"
+      with open(path, "wb") as handle, open(args.file, "rb") if pipe else contextlib.nullcontext(sys.stdin.buffer) as source:
+        handle.write(source.read(MAX_BYTES + 1))
         if handle.tell() > MAX_BYTES:  # Keep the rest for the fallback renderer.
-          shutil.copyfileobj(sys.stdin.buffer, handle)
+          shutil.copyfileobj(source, handle)
     else:
       path = input_path(args.file)
-    stdin = str(args.file) == "-"
     # stdin has no name to detect from, so only a modeline in what was read can change it from Markdown.
     filetype = resolve_filetype(args.filetype or (filetypes.modeline_filetype(path) if stdin else None),
                                 None if stdin else args.file)
@@ -1283,8 +1298,8 @@ def run(args, timings):
     timings.since("input and filetype", start)
     viewport = None if all_rows else height
     if args.follow:
-      if str(args.file) == "-":
-        raise PreviewError("--follow needs a file, not stdin")
+      if stdin:
+        raise PreviewError(f"--follow needs a file, not {'a pipe' if pipe else 'stdin'}")
       if pager != "nvim":
         raise PreviewError("--follow needs the nvim pager (--pager nvim)")
       if args.paging == "never" or args.lines or args.start_line != 1:
@@ -1405,7 +1420,8 @@ def fall_back(error, args, path, width, filetype, viewport, timings, start_line=
     print(f"nvcat: {error}; showing bat output instead (--fallback=none to fail)", file=sys.stderr)
   with timings.phase("bat fallback"):
     try:
-      output = fallback_bat(path, width, (filetype or {}).get("filetype"), start_line, viewport, args.use_color)
+      output = fallback_bat(path, width, (filetype or {}).get("filetype"), start_line, viewport, args.use_color,
+                            named=args.filetype or str(args.file) == "-" or is_pipe(args.file))
     except subprocess.CalledProcessError as failure:
       raise PreviewError(f"{error}; the bat fallback failed with exit status {failure.returncode}") from None
   timings.facts["engine"] = "bat fallback"

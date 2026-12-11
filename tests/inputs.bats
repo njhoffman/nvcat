@@ -164,6 +164,19 @@ detected() {
   [[ $output == *'piped'* ]]
 }
 
+@test "a pipe the shell opened is read as stdin is, by a worker's client too" {
+  [ "$(detected <(printf -- '-- vim: ft=lua\nlocal x = 1\n'))" = "lua treesitter" ]
+  [ "$(detected <(printf '# Heading\n'))" = "markdown render-markdown" ]
+  run "$NVCAT" --paging=never --color never --columns 60 <(printf '# Piped heading\n')
+  [ "$status" -eq 0 ]
+  [[ $output == *'Piped heading'* ]]
+  run python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import nvcat_client
+print([bool(nvcat_client.request_from(["--all", name])) for name in ("/dev/fd/63", "a.md")])' "$ROOT"
+  [ "$output" = '[False, True]' ] || { echo "$output"; return 1; }
+  run "$NVCAT" --follow <(echo text)
+  [ "$status" -eq 1 ] && [ "$output" = 'nvcat: --follow needs a file, not a pipe' ]
+}
+
 @test "without a file on a terminal, a usage error names what is missing" {
   run script -qec "'$NVCAT' --paging=never" /dev/null
   [ "$status" -ne 0 ]
