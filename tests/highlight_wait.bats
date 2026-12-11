@@ -57,7 +57,7 @@ LUA
   # nvcat starts complete output near its final height; from 40 rows, the grid grows to the whole document,
   # and asynchronous parsing lost the injected inline trees of some paragraphs, in about half the runs.
   document=$ROOT/benchmarks/large.md
-  "$NVCAT" --fallback=none --all --columns=100 "$document" >"$BATS_TEST_TMPDIR/expected"
+  "$NVCAT" --fallback=none --all --budget 0 --timeout 60 --columns=100 "$document" >"$BATS_TEST_TMPDIR/expected"
   cat >"$BATS_TEST_TMPDIR/short.py" <<PY
 import sys
 sys.argv[0] = "nvcat"
@@ -67,7 +67,7 @@ nvcat_cli.complete_height = lambda path, height: height
 nvcat_cli.command()
 PY
   for run in 1 2 3 4 5 6; do
-    python3 "$BATS_TEST_TMPDIR/short.py" --fallback=none --all --columns=100 --timings "$document" \
+    python3 "$BATS_TEST_TMPDIR/short.py" --fallback=none --all --budget 0 --timeout 60 --columns=100 --timings "$document" \
       >"$BATS_TEST_TMPDIR/short" 2>"$BATS_TEST_TMPDIR/timings"
     grep -q 'grid 100x[0-9]*, resizes [1-9]' "$BATS_TEST_TMPDIR/timings"
     cmp "$BATS_TEST_TMPDIR/short" "$BATS_TEST_TMPDIR/expected"
