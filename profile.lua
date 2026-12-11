@@ -500,6 +500,32 @@ function M.tune_markdown_queries()
   end)
 end
 
+-- Whether a line of the buffer could start an HTML block, also one quoted, listed or in another language's comment:
+-- no letter before the tag, but for a task's [x]. Wrong only towards true, as for a tag in a code block.
+local function may_have_html()
+  for _, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
+    if line:find("^[^%a<]*<[%a/!?]") or line:find("^[^%a<]*%[[xX]%][^%a<]*<[%a/!?]") then
+      return true
+    end
+  end
+  return false
+end
+
+-- Which injections Neovim looks for in a Markdown document. The installed query combines HTML blocks, and for a query that
+-- combines anything Neovim scans the whole document, so that one screen loads every language fenced below it. With no HTML
+-- there is nothing to combine, and the scan can keep to the rows asked for. The flag is Neovim's own (0.11 to 0.14), read at
+-- each parse; a Neovim without it scans as it likes.
+local function limit_injections(limited)
+  local query = vim.treesitter.query.get("markdown", "injections")
+  if query and M.combined_injections == nil then
+    M.combined_injections = query.has_combined_injections == true
+  end
+  if query and M.combined_injections then
+    query.has_combined_injections = not limited
+  end
+  M.limited_injections = limited and M.combined_injections or false
+end
+
 local function has_highlights(lang)
   return parser_loads(lang) and #vim.treesitter.query.get_files(lang, "highlights") > 0
 end
@@ -588,8 +614,11 @@ end
 -- Markdown fallback, or {accept} (--filetype auto and any) to use Neovim's detection only for a filetype in accept.
 -- syntax: "auto" (default) or "regex"; regex Markdown skips render-markdown.
 -- Returns the detected filetype ("" for none) when accept rules it out, before any highlighting.
-local function load(path, spec, syntax)
+local function load(path, spec, syntax, viewport)
   M.syntax = syntax
+  if M.limited_injections then -- By the last document of a worker.
+    limit_injections(false)
+  end
   local start = hrtime()
   vim.api.nvim_cmd({ cmd = "edit", args = { path }, magic = { file = false, bar = false }, mods = { silent = true } }, {})
   start = lap("open: edit", start)
@@ -618,6 +647,9 @@ local function load(path, spec, syntax)
     start = hrtime()
     vim.bo.filetype = "markdown"
     start = lap("open: filetype", start)
+    if viewport and not may_have_html() then
+      limit_injections(true)
+    end
     vim.treesitter.start(0, "markdown")
     lap("open: treesitter start", start)
     M.engine = "render-markdown"
@@ -633,10 +665,10 @@ function M.reset()
   vim.cmd("silent! %bwipeout!")
 end
 
-function M.open(path, line, token, spec, syntax)
+function M.open(path, line, token, spec, syntax, viewport)
   M.token = token
   vim.v.errmsg = ""
-  local unsupported = load(path, spec, syntax)
+  local unsupported = load(path, spec, syntax, viewport)
   if unsupported then
     return { unsupported = unsupported }
   end

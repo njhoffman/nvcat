@@ -164,6 +164,33 @@ PY
   [ "$output" = $'11 False\n12 True\n13 True' ]
 }
 
+@test "a viewport loads only the languages of its rows, unless the document may have HTML" {
+  # The bundled parsers: c on the first screen, vim far below it.
+  doc=$BATS_TEST_TMPDIR/doc.md html=$BATS_TEST_TMPDIR/html.md quoted=$BATS_TEST_TMPDIR/quoted.md
+  { printf '# Title\n\n```c\nint x;\n```\n\n'; printf 'a < b, List<int>\n\n%.0s' $(seq 1 200); printf '```vim\nlet x = 1\n```\n'; } > "$doc"
+  { cat "$doc"; printf '\n<details>\n\n</details>\n'; } > "$html"
+  { cat "$doc"; printf '\n> - [x] <details>\n'; } > "$quoted"
+  run python3 - "$ROOT" "$doc" "$html" "$quoted" "$doc" <<'PY'
+import os, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvim = os.environ.get("NVCAT_NVIM") or shutil.which("nvim")
+with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+  # One Neovim, as in a worker: a document with HTML between two without must not change the last.
+  renderer = nvcat_cli.Renderer(nvim, nvcat_cli.find_paths(), temporary, 60, 20, 8)
+  try:
+    for path in sys.argv[2:]:
+      renderer.request("nvim_exec_lua", "nvcat.reset()", [])
+      renderer.render(path, 60, 20, 1, False, {"filetype": "markdown", "lang": "markdown"})
+      children = renderer.request("nvim_exec_lua", "return vim.tbl_keys(vim.treesitter.get_parser(0):children())", [])
+      print(os.path.basename(path), "c" in children, "vim" in children)
+  finally:
+    renderer.close()
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = $'doc.md True False\nhtml.md True True\nquoted.md True True\ndoc.md True False' ] || { echo "$output"; return 1; }
+}
+
 @test "back-to-back renders are not dropped by render-markdown's debounce" {
   # Two renders on one Neovim land well inside a 50 ms debounce window; a throttled update never signals.
   run python3 - "$ROOT" "$FIXTURES/markdown/sample.md" <<'PY'

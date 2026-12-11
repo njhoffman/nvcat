@@ -503,7 +503,7 @@ class Renderer:
     self.token += 1
     with self.timings.phase("open"):
       opened = self.request("nvim_exec_lua", "return nvcat.open(...)",
-                            [str(path), start_line, self.token, filetype, self.syntax])
+                            [str(path), start_line, self.token, filetype, self.syntax, not all_rows])
     if isinstance(opened, dict) and "unsupported" in opened:
       raise Unsupported(f"Neovim detected {opened['unsupported'] or 'no filetype'}, which nvcat does not "
                         f"render with --filetype {filetype['name']}")
