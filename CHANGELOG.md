@@ -6,6 +6,8 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-11
+
 ### Added
 
 - `-t`/`--tail` are aliases of `-f`/`--follow`.
