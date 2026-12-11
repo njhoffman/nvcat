@@ -25,7 +25,6 @@ return {
       ["<Space>"] = scroll("<C-e>", page),
       f = scroll("<C-e>", page),
       b = scroll("<C-y>", page),
-      d = scroll("<C-e>", math.floor(page / 2)),
       u = scroll("<C-y>", math.floor(page / 2)),
     }) do
       vim.keymap.set("n", lhs, action, { buffer = true, nowait = true, silent = true })

@@ -1132,6 +1132,15 @@ function M.check_queries(langs, installed)
   io.stdout:write(vim.json.encode(report))
 end
 
+-- Keys that change the buffer, in normal mode and in visual mode: the pager maps them to nothing.
+M.EDITING_KEYS = {
+  normal = { "i", "I", "a", "A", "o", "O", "x", "X", "s", "S", "c", "C", "r", "R", "p", "P", "J", "d", "D", ".",
+    "~", "U", "<Del>", "<Insert>", "<C-a>", "<C-x>", "<", ">", "=", "!", "&", "gi", "gI", "gJ", "gp", "gP", "gr", "gR",
+    "g~", "gu", "gU", "g?", "g&" },
+  visual = { "c", "C", "d", "D", "x", "X", "s", "S", "r", "R", "p", "P", "J", "u", "U", "~", "<", ">", "=", "!",
+    "I", "A", "<Del>", "<C-a>", "<C-x>", "gJ", "g?", "g<C-a>", "g<C-x>" },
+}
+
 function M.pager(session)
   vim.o.shortmess = vim.o.shortmess .. "IF"
   M.following = session.follow -- Read by M.setup: --follow keeps asynchronous parsing.
@@ -1153,11 +1162,23 @@ function M.pager(session)
     vim.keymap.set("n", lhs, rhs, { buffer = true, nowait = true, silent = true })
   end
   map("q", "<Cmd>qa!<CR>")
+  map("<C-d>", "<Cmd>qa!<CR>")
+  map("<M-{>", "<Cmd>qa!<CR>")
   map("<Space>", "<C-f>")
   map("f", "<C-f>")
   map("b", "<C-b>")
-  map("d", "<C-d>")
   map("u", "<C-u>")
+  map("<Esc>", "<Cmd>nohlsearch<CR>")
+  map("<M-w>", function()
+    vim.wo.wrap = not vim.wo.wrap
+  end)
+  -- Keys that would change the buffer do nothing, rather than say that it cannot be changed.
+  for _, lhs in ipairs(M.EDITING_KEYS.normal) do
+    map(lhs, "<Nop>")
+  end
+  for _, lhs in ipairs(M.EDITING_KEYS.visual) do
+    vim.keymap.set("x", lhs, "<Nop>", { buffer = true, nowait = true, silent = true })
+  end
   -- A register of this Neovim is gone when it quits, so what is yanked without naming one also goes to the clipboard.
   -- Not with 'clipboard', which turns off Neovim's own choice of OSC 52 where there is no clipboard tool.
   vim.api.nvim_create_autocmd("TextYankPost", {

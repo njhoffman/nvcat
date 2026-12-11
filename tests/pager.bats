@@ -209,6 +209,39 @@ externally_paged() { [ "${lines[0]}" = ==PAGED== ] && [[ $output == *PAGER_BOTTO
   [[ $output == *'pager            less  [NVCAT_PAGER]'* ]]
 }
 
+# A pager_init whose K shows the pager's state on a freshly drawn screen, since Neovim sends only the cells that change.
+state_init() {
+  cat > "$BATS_TEST_TMPDIR/state.lua" <<'LUA'
+return { apply = function()
+  vim.keymap.set("n", "K", function()
+    vim.cmd("redraw!")
+    local state = ("STATE wrap=%s hls=%s lines=%d"):format(vim.wo.wrap, vim.v.hlsearch, vim.api.nvim_buf_line_count(0))
+    vim.api.nvim_echo({ { state } }, false, {})
+  end, { buffer = true })
+end }
+LUA
+  export NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/state.lua
+}
+
+@test "keys that would edit do nothing and say nothing; Ctrl-d quits" {
+  state_init
+  PAGER_STEPS='[["ixXoOaApPdddD.~JsSrcc<>=gugUgJ", null], ["K", "lines=67"],
+    ["Vjd", null], ["\u001b", null], ["K", "lines=67"], ["\u0004", null]]' \
+    PAGER_ABSENT="E21" session steps "$DOCUMENT" --paging=always
+  [ "$(sha1sum < "$DOCUMENT")" = "$(cd "$BATS_TEST_TMPDIR" && sha1sum < pager.md)" ]
+}
+
+@test "Alt-Shift-{ quits" {
+  PAGER_STEPS='[["\u001b{", null]]' session steps "$DOCUMENT" --paging=always
+}
+
+@test "Esc clears search highlights and Alt-w turns wrapping off and on" {
+  state_init
+  PAGER_STEPS='[["/item\r", null], ["K", "STATE wrap=true hls=1"], ["\u001b", null], ["K", "STATE wrap=true hls=0"],
+    ["\u001bw", null], ["K", "STATE wrap=false hls=0"], ["\u001bw", null], ["K", "STATE wrap=true hls=0"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+}
+
 @test "a yank goes to the clipboard, unless it names a register" {
   cat > "$BATS_TEST_TMPDIR/init.lua" <<'LUA'
 return { apply = function()

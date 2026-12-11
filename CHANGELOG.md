@@ -9,6 +9,12 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 ### Added
 
 - `-t`/`--tail` are aliases of `-f`/`--follow`.
+- In the nvim pager, `Ctrl-d` and `Alt-Shift-{` quit, `Esc` clears search highlights and `Alt-w` turns wrapping off and on.
+
+### Changed
+
+- In the nvim pager, keys that would edit the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing instead of
+  saying that the buffer cannot be changed. `d` no longer scrolls half a page down, as `Ctrl-d` now quits.
 
 ## [0.41.1] - 2026-12-11
 
