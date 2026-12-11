@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.40.1] - 2026-12-11
+
+### Changed
+
+- The filetypes nvcat takes from bat follow Neovim 0.14 and bat 0.27: `.bats` files get colors, and COBOL goes to bat.
+- docs/PERFORMANCE.md is measured again, on Neovim 0.14.
+
 ## [0.40.0] - 2026-12-11
 
 ### Changed

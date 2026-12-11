@@ -82,7 +82,7 @@ HELPERS = {"2html", "colortest", "hitest", "manual", "nosyntax", "syncolor", "sy
 # cost an nvcat start before its NUL check hands them to bat.
 # README and *.map (mostly JavaScript source maps) are common names that Neovim's content checks almost never
 # give an nvcat filetype (haredoc, lnkmap), so each would cost a Neovim start before bat.
-SKIP_GLOBS = {"*.txt", "*.text", "*.log", "*.bak", "*.in", "*.dat", "*.def", "*.inc", "*.cfg", "*.src",
+SKIP_GLOBS = {"*.asc", "*.txt", "*.text", "*.log", "*.bak", "*.in", "*.dat", "*.def", "*.inc", "*.cfg", "*.src",
               "*.mo", "*.bc", "*.pdb", "*.class", "readme", "*.map"}
 
 INVENTORY = r"""

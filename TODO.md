@@ -248,9 +248,10 @@ Reviewed: 2026-12-11
 - [x] **Python's share of complete output.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:26) On 890 rows, decoding the grid takes 80 ms and `ansi()` 71. `ansi()` builds a
   list for each trailing blank cell and looks up the highlight again; a "visible when blank" flag per highlight avoids it. Not tried.
   Done in 0.39.1, with one shared tuple per run of cells too: 124 to 25 ms on large.md.
-- [ ] **Performance docs describe an older Neovim.** (p3) [docs] (added 2026-12-11) `docs/PERFORMANCE.md` and the generated parts of
+- [x] **Performance docs describe an older Neovim.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 12:24) `docs/PERFORMANCE.md` and the generated parts of
   `SYNTAX.md` were measured on v0.13.0-dev-1915 with bat 0.26.1; the machine has v0.14.0-dev-5 and bat 0.27.0. The README's
   tested versions stop at 0.13.0-dev too.
+  Done in 0.40.1.
 
 - [x] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27) (done 2026-12-11 11:26)
   `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`
@@ -274,10 +275,11 @@ Reviewed: 2026-12-11
   `vim.treesitter` costs about 2.5 ms and render-markdown loads it anyway) but the 0.8.0 row-limit check's
   `nvim_get_option_value("lines")` round trips after attaching and after each resize: 102.7 against 95.2 ms
   median on the kdl fixture (12 interleaved runs, load 1.5). Removed in 0.10.1.
-- [ ] **grid_scroll copies the whole grid.** (p3) [perf] (added 2026-10-31) `Renderer.event` deep-copies every row on each
+- [x] **grid_scroll copies the whole grid.** (p3) [perf] (added 2026-10-31) (done 2026-12-11 12:24) `Renderer.event` deep-copies every row on each
   `grid_scroll`, O(rows x columns) per scroll; at 1,000 rows this adds up. Copy only the scrolled region.
   Measured 2026-11-05: no `grid_scroll` events in complete or viewport renders of large.md, SYNTAX.md, or a document that
   resizes, since the grid is sized before the view moves. Nothing to gain until a render path scrolls; the branch has no test.
+  Done: since 0.39.1 cells are shared tuples, so the copy is one list of references per row.
 - [x] (p2) [perf] (done 2026-10-31 14:55) Measure startup, first usable fzf content, total render time, and peak memory on representative documents.
   `benchmarks/run` records an fzf mode, startup and peak RSS of Neovim and Python.
 - [x] (p2) [perf] (done 2026-10-31 14:55) Profile before optimizing; identify theme loading, parser loading, rendering, and RPC costs separately.

@@ -420,6 +420,12 @@ sys.exit(1 if bad else 0)' "$ROOT"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
+@test "a PGP file does not go to nvcat for Neovim's reading of .asc as AscendC" {
+  printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\n' >"$BATS_TEST_TMPDIR/key.asc"
+  route "$BATS_TEST_TMPDIR/key.asc"
+  [ -z "$output" ]
+}
+
 @test "routing a file nvcat does not handle stays fast" {
   fastest=$(fastest_route_ms "$FIXTURES/bat/style.css")
   echo "fastest ${fastest}ms"
