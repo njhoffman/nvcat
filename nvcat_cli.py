@@ -348,6 +348,9 @@ def client_gone(connection):
     return True
 
 
+BLANK = (" ", 0)  # A grid cell: its text and highlight.
+
+
 class Renderer:
   def __init__(self, executable, paths, temporary, width, height, timeout, timings=None, syntax="auto",
                hyperlinks=True, color=True):
@@ -454,28 +457,31 @@ class Renderer:
 
   def event(self, name, args):
     if name == "grid_resize" and args[0] == 1:
-      self.grid = [[[" ", 0] for _ in range(args[1])] for _ in range(args[2])]
+      self.grid = [[BLANK] * args[1] for _ in range(args[2])]
     elif name == "grid_clear" and args[0] == 1:
-      self.grid = [[[" ", 0] for _ in row] for row in self.grid]
+      self.grid = [[BLANK] * len(row) for row in self.grid]
     elif name == "grid_line" and args[0] == 1:
       _, row, column, cells, *_ = args
       highlight = 0
+      line = self.grid[row]
       for cell in cells:
-        text = cell[0]
         if len(cell) > 1:
           highlight = cell[1]
-        for _ in range(cell[2] if len(cell) > 2 else 1):
-          self.grid[row][column] = [text, highlight]
+        if len(cell) > 2:
+          line[column:column + cell[2]] = [(cell[0], highlight)] * cell[2]
+          column += cell[2]
+        else:
+          line[column] = (cell[0], highlight)
           column += 1
     elif name == "grid_scroll" and args[0] == 1:
       _, top, bottom, left, right, rows, columns = args
-      previous = [[cell[:] for cell in row] for row in self.grid]
+      previous = [row[:] for row in self.grid]
       for row in range(top, bottom):
         for column in range(left, right):
           source_row, source_column = row + rows, column + columns
           self.grid[row][column] = (
             previous[source_row][source_column]
-            if top <= source_row < bottom and left <= source_column < right else [" ", 0]
+            if top <= source_row < bottom and left <= source_column < right else BLANK
           )
     elif name == "hl_attr_define":
       self.highlights[args[0]] = args[1]
@@ -660,13 +666,17 @@ class Renderer:
     # One id per URI: terminals treat the cells of a link wrapped over rows as one link only with an id. A caller that
     # encodes one document in parts passes the ids of the parts before.
     ids = {} if ids is None else ids
+    visible = {}  # Highlights: whether a blank cell shows them.
     for row in self.grid[skip:skip + rows]:
       end = len(row)
       while end:
         text, highlight = row[end - 1]
-        attrs = self.highlights.get(highlight, {})
-        if text != " " or any(attrs.get(key) for key in ["reverse", "strikethrough", *UNDERLINES]) \
-            or "background" in attrs:
+        if text != " ":
+          break
+        if highlight not in visible:
+          attrs = self.highlights.get(highlight, {})
+          visible[highlight] = "background" in attrs or any(attrs.get(key) for key in ["reverse", "strikethrough", *UNDERLINES])
+        if visible[highlight]:
           break
         end -= 1
       current = link = None

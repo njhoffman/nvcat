@@ -6,6 +6,14 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.39.1] - 2026-12-11
+
+### Changed
+
+- Complete output takes about 100 ms less at 900 rows: Python's share of it is a fifth of what it was.
+- A preview from the worker (`NVCAT_WORKER=1`) takes about 20 ms less: the worker wipes the last document after showing it,
+  not when the next one is asked for.
+
 ## [0.39.0] - 2026-12-11
 
 ### Added

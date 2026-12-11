@@ -59,8 +59,9 @@ Reviewed: 2026-12-11
   them as stdin is read.
   Done in 0.39.0, for the pipes of a shell; a named pipe, which can block, is still refused.
 - [ ] **nvcat takes one file.** (p3) [feature] (added 2026-12-11) `nvcat a b` is a usage error, where cat and bat print both.
-- [ ] **DEVELOPMENT.md lists only some of the code.** (p3) [docs] (added 2026-12-11) The runtime table lacks `config.py`, `filetypes.py` and the worker's
+- [x] **DEVELOPMENT.md lists only some of the code.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 11:26) The runtime table lacks `config.py`, `filetypes.py` and the worker's
   two files, and the syntax check parses `nvcat` and `readonly.py`, not `nvcat_cli.py`.
+  Done in 0.39.1.
 - [ ] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
   fix (0.12 releases, dev builds before 2026-11-07) still use it. When the minimum Neovim has the fix, delete
   it, `tests/highlighter.bats` and `benchmarks/highlighter`, and the README and PERFORMANCE notes.
@@ -237,25 +238,28 @@ Reviewed: 2026-12-11
   weeks unseen. Add a nightly job that may fail, and a test that counts work instead of time (calls to the highlighter's
   conceal hook, languages loaded for one screen), which load cannot disturb. `benchmarks/run` could say when Neovim changed.
   Done in 0.38.1. The counts showed the index of 0.37.5 rebuilt 545 times in one complete render; fixed (`parse_ahead`).
-- [ ] **The worker wipes the last document while the next one waits.** (p3) [perf] (added 2026-12-11) `nvcat.reset()` takes 15-18 ms at the start of a
+- [x] **The worker wipes the last document while the next one waits.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:26) `nvcat.reset()` takes 15-18 ms at the start of a
   50-70 ms preview. Run it after replying.
+  Done in 0.39.1: a preview 0.3 s after the last takes 75 ms instead of 96.
 - [x] **Neovim is closed before the output is written.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:07) `run()` waits for `qa!` (3-15 ms) before `emit()`. Write first, or
   kill Neovim, which has nothing to save (justfile fixture 224 to 216 ms).
   Done in 0.39.0: killed. About 2 ms for a small file, 45 for large.md.
-- [ ] **Python's share of complete output.** (p3) [perf] (added 2026-12-11) On 890 rows, decoding the grid takes 80 ms and `ansi()` 71. `ansi()` builds a
+- [x] **Python's share of complete output.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:26) On 890 rows, decoding the grid takes 80 ms and `ansi()` 71. `ansi()` builds a
   list for each trailing blank cell and looks up the highlight again; a "visible when blank" flag per highlight avoids it. Not tried.
+  Done in 0.39.1, with one shared tuple per run of cells too: 124 to 25 ms on large.md.
 - [ ] **One very long line takes over 4 s.** (p3) [perf] (added 2026-12-11) `--lines 40` on a 319 KB one-line JavaScript file: 4.3 of 4.7 s is Neovim's
   redraw, and viewports have no budget. Send a file with such a line to bat, or to regex syntax, if that is faster.
 - [ ] **Performance docs describe an older Neovim.** (p3) [docs] (added 2026-12-11) `docs/PERFORMANCE.md` and the generated parts of
   `SYNTAX.md` were measured on v0.13.0-dev-1915 with bat 0.26.1; the machine has v0.14.0-dev-5 and bat 0.27.0. The README's
   tested versions stop at 0.13.0-dev too.
 
-- [ ] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27)
+- [x] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27) (done 2026-12-11 11:26)
   `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`
   (`-lt 30` ms) fail at load 18-24 (2026-11-27, other suites running), with plain bats as well as
   through test-progress (0.35.1 routes `just test` through it). They time wall-clock runs, so
   load decides them: compare against a baseline measured in the same run, or skip them when
   the load average is above a threshold.
+  Done in 0.39.1: they count processor time. With 24 busy loops, 16 ms where the clock says 22; 12 and 11 when quiet.
 
 - [x] **Track Markdown benchmark averages.** (p2) [perf] (done 2026-10-31 15:59) `benchmarks/run` records small/medium/large/code samples
   in `benchmarks/history.tsv` and updates the SYNTAX.md table; run it after every change.
