@@ -6,6 +6,19 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.8] - 2026-12-11
+
+### Changed
+
+- In a terminal, a document clearly taller than the screen opens in the pager without being rendered once to find out: more
+  lines than the screen, or four times as many for Markdown. A long Markdown file shows after 0.8 instead of 1.4 s.
+- Complete output of a file with over 1,000 lines, other than Markdown, goes to bat without a try in Neovim first.
+
+### Fixed
+
+- A viewport or fzf preview of a long code file is faster, 180 instead of 280 ms for 2,800 lines of Lua: nvcat parses the
+  embedded languages of the rows shown, not of the whole file.
+
 ## [0.37.7] - 2026-12-11
 
 ### Fixed

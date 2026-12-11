@@ -199,10 +199,11 @@ Reviewed: 2026-12-11
   same; a lone closing tag (`</details>`) loses a color (28 of 1036 renders), so keep the pattern when the document has HTML.
   Done in 0.37.4, without the color change: for a viewport of a document with no line that could start an HTML block, `profile.lua`
   clears the query's `has_combined_injections`. Output identical on 291 files (1,039 renders). Documents with HTML are as before.
-- [ ] **A long document starts Neovim twice in the terminal.** (p2) [perf] (added 2026-12-11) With `--paging=auto`, `run()` renders a screen to see
+- [x] **A long document starts Neovim twice in the terminal.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:44) With `--paging=auto`, `run()` renders a screen to see
   whether the document fits, then starts the pager from nothing. First text of large.md after 1413 ms against 820 with
   `--paging=always`, nvcat_cli.py 476 against 333. Skip the probe when the source is clearly taller than the screen (non-Markdown:
   more lines than rows; Markdown can hide lines, so use a margin). The probe also vets `--filetype auto`, which must stay.
+  Done in 0.37.8: no probe past the screen, or past four screens for Markdown and where Neovim detects the filetype.
 - [ ] **Complete output shows nothing until all of it is ready.** (p2) [feature] (added 2026-12-11) `nvcat-dispatch` previews use `--all`, so an fzf
   preview of large.md waits about 1.4 s where its first screen takes 0.7. Write the first screen when it is drawn, then the rest;
   fzf shows a preview as it arrives. Decide what happens when the rest hits a limit, since bat cannot replace rows already printed.
@@ -215,12 +216,15 @@ Reviewed: 2026-12-11
   (init.lua 144 to 127). Override `_get_formatter` in `HelpParser` while options are being added; parsing common previews without
   argparse would save about 15 more.
   Done in 0.37.6 (`ValidationFormatter`), which keeps the checks of the help strings.
-- [ ] **A document over 1,000 rows is rendered in full, then discarded.** (p2) [perf] (added 2026-12-11) `--all` on a 6,000-line Python file takes 700 ms
+- [x] **A document over 1,000 rows is rendered in full, then discarded.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:44) `--all` on a 6,000-line Python file takes 700 ms
   to print what bat prints in 257. Outside Markdown every line takes at least a row, so a longer file can go to bat at once.
   The fallback also runs `bat --help` each time (7 ms, `bat_strips_ansi`); `gen-dispatch` could record the answer.
-- [ ] **A viewport parses the whole of a non-Markdown file.** (p2) [perf] (added 2026-12-11) `highlight()` calls `parse(true)`, every injection
+  Done in 0.37.8 (`require_fit`), except for `bat --help`.
+- [x] **A viewport parses the whole of a non-Markdown file.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:44) `highlight()` calls `parse(true)`, every injection
   included. Parsing only the rows around the view takes a 2,800-line Lua file from 287 to 207 ms and a 6,000-line Python file from
   271 to 248, same output on both. Use the real top line, and check languages with combined injections.
+  Done in 0.37.8: from the top line to a little past the screen. Output identical on 343 files of about 50 languages (1,002
+  renders, at the top, the middle and the end).
 - [ ] **CI and the tests do not notice a slower Neovim.** (p2) [test] (added 2026-12-11) CI runs 0.11.7 and 0.12.6 only, and the 0.14 slowdown went six
   weeks unseen. Add a nightly job that may fail, and a test that counts work instead of time (calls to the highlighter's
   conceal hook, languages loaded for one screen), which load cannot disturb. `benchmarks/run` could say when Neovim changed.
