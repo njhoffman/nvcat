@@ -125,6 +125,16 @@ started() {
   [ "$(stat_of previews)" -eq 1 ]
 }
 
+@test "a document with words that the one before lacked gets its injections" {
+  started
+  printf '```bash\necho plain\n```\n\n```javascript\nlet a = 1\n```\n' >"$BATS_TEST_TMPDIR/without.md"
+  printf '```bash\nprintf "%%s\\n" x\n```\n\n```javascript\nlet a = css`a { color: red }`\n```\n' >"$BATS_TEST_TMPDIR/with.md"
+  NVCAT_WORKER=0 "$NVCAT" "$BATS_TEST_TMPDIR/with.md" >"$BATS_TEST_TMPDIR/with"
+  "$NVCAT" "$BATS_TEST_TMPDIR/without.md" >/dev/null
+  "$NVCAT" "$BATS_TEST_TMPDIR/with.md" | cmp - "$BATS_TEST_TMPDIR/with"
+  [ "$(stat_of previews)" -eq 2 ]
+}
+
 @test "an updated nvcat gets a new worker" {
   copy=$BATS_TEST_TMPDIR/copy
   mkdir "$copy"

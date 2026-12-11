@@ -256,3 +256,65 @@ PY
   read -r _ _ languages <<<"$(work "$BATS_TEST_TMPDIR/fences.md" True)"
   [[ ,$languages, == *,c,* ]] || { echo "$languages"; return 1; }
 }
+
+@test "query patterns that cannot match in the document are the ones left out" {
+  cat >"$BATS_TEST_TMPDIR/check.lua" <<'LUA'
+local function check(text, source, expected)
+  local got = nvcat.matchable_patterns(source, text)
+  got = got and vim.trim(got:gsub("%s+", " "))
+  assert(got == expected, ("%s\n  gave %s\n  not %s"):format(source, tostring(got), tostring(expected)))
+end
+local ok, message = pcall(function()
+  -- A word that is missing, with the rest kept as it is; one that is there, also as one of several.
+  check("a b", '((x) @c (#eq? @c "gql"))\n(y) @d', "(y) @d")
+  check("a gql b", '((x) @c (#eq? @c "gql"))', nil)
+  check("html", '((x) @c (#any-of? @c "css" "html"))', nil)
+  check("a", '((x) @c (#any-of? @c "css" "html"))', "")
+  -- Comments, strings and escapes with parentheses in them.
+  check("a", '; (#eq? @c "no"\n("(" @p) ("\\"" @q) ("\\\\" @r) ((x) @c (#eq? @c "gql")) ; )', '("(" @p) ("\\"" @q) ("\\\\" @r)')
+  -- A match without the capture satisfies the predicate.
+  check("a", '((x)? @c (y) @d (#eq? @c "gql"))', nil)
+  check("a", '((x)* @c (y) @d (#eq? @c "gql"))', nil)
+  check("a", '((x (z) @c)? (y) @d (#eq? @c "gql"))', nil)
+  check("a", '([(x) @c (y) @d] (#eq? @c "gql"))', nil)
+  check("a", '([(x) @c (y (z) @c)] (#eq? @c "gql"))', "")
+  check("a", '([f: (x) @c "y" @c]+ (#eq? @c "gql"))', "")
+  check("a", '((x f: (_) @c !g . (y)) (#eq? @c "gql"))', "")
+  -- What is not a word to look for, or is not looked for in the text.
+  check("a", '((x) @c (#eq? @c "a\\nb"))', nil)
+  check("a", '((x) @c (y) @d (#eq? @c @d))', nil)
+  check("a", '((x) @c (#not-eq? @c "gql"))', nil)
+  check("a", '((x) @c (#lua-match? @c "gql"))', nil)
+  check("a", '((x) @c (#gsub! @c "a" "gql") (#eq? @c "gql"))', nil)
+  -- Unfinished, or a syntax it does not know.
+  for _, source in ipairs({ '((x) @c (#eq? @c "gql")', '(x) "open', "(x) $" }) do
+    assert(not pcall(nvcat.matchable_patterns, source, "a"), source)
+  end
+  -- Every installed query reads, and each is whole for a text that has all of its words.
+  for _, file in ipairs(vim.api.nvim_get_runtime_file("queries/*/injections.scm", true)) do
+    local source = table.concat(vim.fn.readfile(file), "\n")
+    local read, rest = pcall(nvcat.matchable_patterns, source, source)
+    assert(read and rest == nil, file .. ": " .. tostring(rest))
+  end
+end)
+io.stdout:write(ok and "ok" or message)
+LUA
+  run env "${NVCAT_NVIM:-nvim}" --headless --noplugin -n -i NONE -u "$ROOT/profile.lua" \
+    --cmd "set rtp^=${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site" -c "luafile $BATS_TEST_TMPDIR/check.lua" -c qall
+  [ "$output" = ok ] || { echo "$output"; return 1; }
+}
+
+@test "a document's words decide its injections, in a Neovim that renders no other" {
+  printf 'local x = 1\n' >"$BATS_TEST_TMPDIR/plain.lua"
+
+  for setup in "plain true" "plain nil"; do
+    read -r name one <<<"$setup"
+    profile_lua "" "vim.cmd.edit('$BATS_TEST_TMPDIR/$name.lua')
+      local whole = vim.treesitter.query.get('lua', 'injections')
+      nvcat.document = $one
+      io.write('$name $one ', tostring(vim.treesitter.query.get('lua', 'injections') == whole))"
+    echo "$output"
+    [ "$name$one" = plaintrue ] && expected=false || expected=true
+    [ "$output" = "$name $one $expected" ] || return 1
+  done
+}

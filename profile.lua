@@ -101,6 +101,170 @@ local function first_line(err)
   return (tostring(err):gsub("^.-%.lua:%d+: ", ""):match("^[^\n]*"):gsub(":$", ""))
 end
 
+-- The patterns of a query that could match somewhere in a text, or nil when that is all of them. One that requires of a
+-- capture to be a word (#eq?, #any-of?) that is not in the text cannot, and compiling it can take as long as all the rest.
+-- Errors on a syntax it does not know.
+local function matchable_patterns(source, text)
+  local position = 1
+  local predicates
+
+  local function peek()
+    while true do
+      local after = source:match("^%s+()", position) or source:match("^;[^\n]*()", position)
+      if not after then
+        return source:sub(position, position)
+      end
+      position = after
+    end
+  end
+
+  local function take(pattern)
+    local token, after = source:match("^(" .. pattern .. ")()", position)
+    position = assert(after, "unknown query syntax")
+    return token
+  end
+
+  -- What a string says, or nil when it has an escape.
+  local function string_token()
+    local start = position
+    position = position + 1
+    while true do
+      local after = assert(source:match('^[^"\\]*()', position))
+      local stop = source:sub(after, after)
+      if stop == "\\" then
+        position = after + 2
+      else
+        assert(stop == '"', "unknown query syntax")
+        position = after + 1
+        local text_inside = source:sub(start + 1, after - 1)
+        return not text_inside:find("\\", 1, true) and text_inside or nil
+      end
+    end
+  end
+
+  local item
+  -- The captures that every match of a group has: of an alternation, those that all of its branches have.
+  local function group(close, alternation)
+    local captures
+    while peek() ~= close do
+      local before = position
+      local branch = item()
+      assert(position > before, "unknown query syntax")
+      if branch and alternation and captures then
+        for name in pairs(captures) do
+          captures[name] = branch[name]
+        end
+      elseif branch then
+        captures = vim.tbl_extend("force", captures or {}, branch)
+      end
+    end
+    position = position + 1
+    return captures or {}
+  end
+
+  local function predicate()
+    local operator = take("#[%w_.-]+[?!]")
+    local capture, words = nil, {}
+    while peek() ~= ")" do
+      local first = peek()
+      local before = position
+      if first == "@" then
+        local name = take("@[%w_.-]+")
+        if capture then -- Compared with another capture's text.
+          words.unknown = true
+        end
+        capture = capture or name
+      elseif first == '"' then
+        local word = string_token()
+        if word then
+          table.insert(words, word)
+        else
+          words.unknown = true
+        end
+      else
+        take("[^%s()]+")
+        words.unknown = true
+      end
+      assert(position > before, "unknown query syntax")
+    end
+    position = position + 1
+    table.insert(predicates, { operator = operator, capture = capture, words = words })
+  end
+
+  -- The captures of a node with its quantifiers, or nil for what is no node of its own: an anchor, a field, a predicate.
+  function item()
+    local first = peek()
+    local captures = {}
+    if first == "(" then
+      position = position + 1
+      if peek() == "#" then
+        return predicate()
+      end
+      captures = group(")", false)
+    elseif first == "[" then
+      position = position + 1
+      captures = group("]", true)
+    elseif first == '"' then
+      string_token()
+    elseif first == "!" then
+      take("![%w_.-]+")
+      return nil
+    else
+      local name = take("[%w_./-]+:?")
+      if name == "." or name:sub(-1) == ":" then
+        return nil
+      end
+    end
+    local optional = false
+    while true do
+      local after = peek()
+      if after == "@" then
+        captures[take("@[%w_.-]+")] = true
+      elseif after == "?" or after == "*" then
+        optional = true
+        position = position + 1
+      elseif after == "+" then
+        position = position + 1
+      else
+        return optional and {} or captures
+      end
+    end
+  end
+
+  local function possible(captures)
+    for _, required in ipairs(predicates) do
+      if required.operator == "#gsub!" then -- What the predicates compare is not in the text.
+        return true
+      end
+    end
+    for _, required in ipairs(predicates) do
+      local words = required.words
+      if (required.operator == "#eq?" or required.operator == "#any-of?")
+        and captures[required.capture or ""] and #words > 0 and not words.unknown
+        and not vim.iter(words):any(function(word) return text:find(word, 1, true) ~= nil end)
+      then
+        return false
+      end
+    end
+    return true
+  end
+
+  local kept, dropped = {}, false
+  while peek() ~= "" do
+    local start = position
+    predicates = {}
+    local captures = assert(item(), "unknown query syntax")
+    assert(position > start, "unknown query syntax")
+    if possible(captures) then
+      table.insert(kept, source:sub(start, position - 1))
+    else
+      dropped = true
+    end
+  end
+  return dropped and table.concat(kept, "\n") or nil
+end
+M.matchable_patterns = matchable_patterns
+
 -- The compile error of a query, naming the file that causes it (each of the query's files compiled alone).
 local function query_problem(lang, name, err)
   for _, file in ipairs(vim.treesitter.query.get_files(lang, name)) do
@@ -122,7 +286,12 @@ end
 -- highlighting (highlight() switches it to regex syntax) and the rest of the document still renders.
 local get_query = vim.treesitter.query.get
 local reported = {}
+local matchable_injections
 local function guarded_get(lang, name)
+  local matchable = name == "injections" and M.document and matchable_injections(lang)
+  if matchable then
+    return matchable
+  end
   local ok, result = pcall(get_query, lang, name)
   if ok then
     return result
@@ -138,6 +307,34 @@ local function guarded_get(lang, name)
   end
   return nil
 end
+
+-- A language's injections query without the patterns that cannot match in the document (M.document is true), or nil when the
+-- query serves as it is. Only for a Neovim that renders one document, since the next may have other words.
+local document_text
+local document_queries = {}
+function matchable_injections(lang)
+  if document_queries[lang] ~= nil then
+    return document_queries[lang]
+  end
+  document_text = document_text or table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  if document_text == "" then -- Not read yet.
+    document_text = nil
+    return nil
+  end
+  local ok, query = pcall(function()
+    local sources = {}
+    for _, file in ipairs(vim.treesitter.query.get_files(lang, "injections")) do
+      local handle = assert(io.open(file, "r"))
+      table.insert(sources, handle:read("*a"))
+      handle:close()
+    end
+    local patterns = matchable_patterns(table.concat(sources, "\n"), document_text)
+    return patterns and vim.treesitter.query.parse(lang, patterns)
+  end)
+  document_queries[lang] = ok and query or false
+  return document_queries[lang]
+end
+
 -- query.get is a memoized callable table on recent Neovim (query.set calls get:clear()), a function before.
 if type(get_query) == "table" then
   vim.treesitter.query.get = setmetatable({}, {
@@ -483,6 +680,7 @@ function M.setup(channel, paths)
   local start = hrtime()
   M.marks.setup = start
   M.channel = channel
+  M.one_document = channel ~= nil and not paths.reused
   -- Parse in one go. Asynchronous parsing races render-markdown's synchronous parse when the grid grows or the view
   -- jumps: injected trees go missing while the parser reports them valid, and paragraphs lose their inline
   -- highlights. A screen grab waits for the finished frame anyway, and the pager's moves redraw no slower. Only
@@ -716,6 +914,7 @@ local function load(path, spec, syntax, rows)
   if M.limited_injections then -- By the last document of a worker.
     limit_injections(false)
   end
+  M.document = M.one_document
   local start = hrtime()
   vim.api.nvim_cmd({ cmd = "edit", args = { path }, magic = { file = false, bar = false }, mods = { silent = true } }, {})
   start = lap("open: edit", start)

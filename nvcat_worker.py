@@ -128,7 +128,7 @@ class Worker:
     self.files = tracked(settings, paths)
     self.stamps = fingerprint(self.files)
     self.width, self.height = COLUMNS, LINES
-    self.renderer = nvcat.Renderer(settings["nvim"], paths, self.temporary, COLUMNS, LINES, nvcat.DEFAULT_TIMEOUT,
+    self.renderer = nvcat.Renderer(settings["nvim"], {**paths, "reused": True}, self.temporary, COLUMNS, LINES, nvcat.DEFAULT_TIMEOUT,
                                    nvcat.Timings(), "auto", links, color)
 
   def stop(self):

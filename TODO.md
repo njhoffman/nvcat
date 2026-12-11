@@ -193,10 +193,13 @@ Reviewed: 2026-12-11
   when `on_changedtree` fires, instead of walking them all. large.md `--all` 1392 to 1100 ms, the 600-row table 1387 to 825;
   no differences over 291 files. Like `index_highlighter` it patches private functions, so it needs the same feature checks.
   Done in 0.37.5 (`index_conceal`), also invalidated by edits. Output identical on 291 files (1,036 renders).
-- [ ] **Injected queries cost 180-460 ms per Markdown render.** (p2) [perf] (added 2026-12-11) Compiling them is the largest cost
+- [x] **Injected queries cost 180-460 ms per Markdown render.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 13:03) Compiling them is the largest cost
   left in a viewport: JavaScript about 107 ms, SQL 105, Rust 95, Bash 72, Python 50. Highlights are about two thirds, injections a
   third. Dropping the nested injections queries saves 60-180 ms but changes the output. Neovim now also compiles highlights
   eagerly when a child tree is added. `NVCAT_WORKER=1` avoids recompiling.
+  Done in 0.41.1 as far as output allows: injection patterns that require a word the document lacks are left out
+  (`matchable_patterns`). code.md viewport 480 to 370 ms, a TypeScript file 325 to 220, large.md 360 to 330. The rest is
+  the cost of the patterns that can match; the worker pays it once.
 - [x] **The next benchmark baseline would be the regressed one.** (p2) [chore] (added 2026-12-11) (done 2026-12-11 06:13) 0.37.1 removed
   `benchmarks/history.tsv`. Restored from `0293d52` in 0.37.2.
 - [x] **One screen compiles every fenced language in the document.** (p1) [perf] (added 2026-12-11) (done 2026-12-11 07:25) The installed `markdown` injections query
