@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-11
+
+### Added
+
+- `--filetype any` renders any file whose filetype Neovim can highlight, with Tree-sitter or a syntax file, and hands
+  the rest to bat.
+
 ## [0.35.1] - 2026-11-27
 
 ### Changed

@@ -11,6 +11,7 @@ TABLE = Path(__file__).resolve().parent / "filetypes.json"
 GENERATED = Path(__file__).resolve().parent / "filetypes.regex.json"
 CLAIMS = Path(__file__).resolve().parent / "filetypes.bat.json"
 AUTO = "auto"  # The filetype of generated entries that Neovim detects by content (see gen-filetypes).
+ANY = "any"  # --filetype any: whatever nvcat's Neovim can highlight, the rest to bat.
 HEAD_LINES = 40
 MODELINE_BYTES = 4096  # Of the first and the last line read for a modeline.
 # Vim's modeline marker: vi:, vim:, Vim: or ex: (with an optional version, vim600:) at the start of the line
@@ -206,7 +207,7 @@ def claims():
 
 
 def highlighted():
-  """Filetypes a modeline may name: accepted() plus every filetype nvcat's Neovim can highlight (a syntax file,
+  """Filetypes a modeline may name, and --filetype any renders: accepted() plus every filetype nvcat's Neovim can highlight (a syntax file,
   or a Tree-sitter parser with a highlights query), from filetypes.regex.json's "highlighted" list."""
   if "highlighted" not in _cache:
     try:

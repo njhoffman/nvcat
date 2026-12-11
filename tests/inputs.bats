@@ -212,6 +212,28 @@ print(len(filetypes.accepted() - {"markdown"} | {"markdown"}))' "$ROOT")
   [[ $stderr == *"Neovim detected idl, which nvcat does not render with --filetype auto"* ]]
 }
 
+@test "--filetype any renders whatever Neovim can highlight, and hands the rest to bat" {
+  run detected --filetype any "$FIXTURES/auto/shape.idl"
+  [[ $output == "idl "* ]]
+  run detected --filetype any "$FIXTURES/markdown/sample.md"
+  [ "$output" = "markdown render-markdown" ]
+  printf 'def f():\n  return 1\n' >"$BATS_TEST_TMPDIR/a.py"
+  run detected --filetype any "$BATS_TEST_TMPDIR/a.py"
+  [[ $output == "python "* ]]
+  # a modeline decides here too
+  printf '# vim: ft=python\n' >"$BATS_TEST_TMPDIR/modeline.unknown"
+  run detected --filetype any "$BATS_TEST_TMPDIR/modeline.unknown"
+  [[ $output == "python "* ]]
+  printf 'hello\n' >"$BATS_TEST_TMPDIR/a.unknown"
+  run --separate-stderr "$NVCAT" --paging=never --columns 60 --all --filetype any --color=never "$BATS_TEST_TMPDIR/a.unknown"
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ "$output" = hello ]
+  run --separate-stderr "$NVCAT" --all --filetype any --fallback=none "$BATS_TEST_TMPDIR/a.unknown"
+  [ "$status" -eq 1 ]
+  [[ $stderr == *"does not render with --filetype any"* ]]
+}
+
 @test "without --filetype, content-detected files render with whatever Neovim detects" {
   run detected "$FIXTURES/auto/shape.idl"
   [[ $output == "idl "* ]]

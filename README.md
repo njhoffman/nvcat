@@ -88,6 +88,7 @@ helm template . | ./nvcat -c --filetype yaml
 ./nvcat --syntax regex config.kdl   # Vim's regex syntax instead of Tree-sitter
 ./nvcat --timings README.md         # per-phase timings and peak memory on stderr
 ./nvcat --filetype auto notes.w     # Neovim detects by content; bat when it is not an nvcat filetype
+./nvcat --filetype any main.py      # anything Neovim can highlight; bat for the rest
 ./nvcat --filetypes                 # filetype, table, globs and content-detected globs of every filetype
 ```
 
@@ -106,7 +107,9 @@ detection is used, then Markdown. Names bat claims ([filetypes.bat.json](filetyp
 `go.sum`) skip the tables and go straight to Neovim's detection. Some generated globs (`*.w`, `*.bas`,
 `.cshrc`, ...) are ones Neovim assigns by content; nvcat renders whatever Neovim picks for them, and
 `--filetype auto` (used by `nvcat-dispatch`) renders the file only when Neovim's choice is one of nvcat's
-filetypes and hands it to bat otherwise, without a notice. Input with a NUL byte in its first 8 KiB is binary and goes to the bat
+filetypes and hands it to bat otherwise, without a notice. `--filetype any` chooses as `nvcat FILE` does, but hands a file whose
+filetype Neovim cannot highlight (no syntax file and no Tree-sitter parser with a highlights query), or does not
+know, to bat instead of showing it as Markdown; with `--fallback=none` it exits 1, so a caller can run its own bat. Input with a NUL byte in its first 8 KiB is binary and goes to the bat
 fallback. A symbolic link is matched by
 its own name first and by its target's name when its own matches nothing. stdin is Markdown unless
 `--filetype` or a modeline in its first or last line says otherwise.

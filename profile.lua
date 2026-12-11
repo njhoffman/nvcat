@@ -585,7 +585,7 @@ local function attribute_injection_loads(primary)
 end
 
 -- Edit path and highlight it. spec: {filetype, lang} from nvcat, or nil to use Neovim's detection with a
--- Markdown fallback, or {accept} (--filetype auto) to use Neovim's detection only for a filetype in accept.
+-- Markdown fallback, or {accept} (--filetype auto and any) to use Neovim's detection only for a filetype in accept.
 -- syntax: "auto" (default) or "regex"; regex Markdown skips render-markdown.
 -- Returns the detected filetype ("" for none) when accept rules it out, before any highlighting.
 local function load(path, spec, syntax)

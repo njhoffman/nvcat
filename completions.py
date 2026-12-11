@@ -36,7 +36,7 @@ def bash(parser):
       continue
     pattern = "|".join(option.flags)
     if option.dest == "filetype":
-      body = f'mapfile -t COMPREPLY < <(compgen -W "auto $({FILETYPES})" -- "$cur")'
+      body = f'mapfile -t COMPREPLY < <(compgen -W "auto any $({FILETYPES})" -- "$cur")'
     elif option.dest == "nvim":
       body = 'mapfile -t COMPREPLY < <(compgen -c -- "$cur")'
     elif option.choices or option.dest == "pager":
@@ -114,7 +114,7 @@ def zsh(parser):
 # zsh completion for nvcat. Load with: source <(nvcat completions zsh), or save as _nvcat in a directory on $fpath.
 _nvcat_filetypes() {{
   local -a names
-  names=(auto ${{(f)"$({FILETYPES})"}})
+  names=(auto any ${{(f)"$({FILETYPES})"}})
   compadd -a names
 }}
 
@@ -154,7 +154,7 @@ def fish(parser):
     parts += [f"-s {short}" for short in option.shorts]
     parts += [f"-l {long}" for long in option.longs]
     if option.dest == "filetype":
-      parts += ["-x", "-a", shlex.quote(f"auto ({FILETYPES})")]
+      parts += ["-x", "-a", shlex.quote(f"auto any ({FILETYPES})")]
     elif option.dest == "nvim":
       parts += ["-x", "-a", shlex.quote("(__fish_complete_command)")]
     elif option.choices or option.dest == "pager":

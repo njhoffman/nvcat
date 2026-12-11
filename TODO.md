@@ -136,6 +136,11 @@ Reviewed: 2026-11-03
 
 ## Performance
 
+- [ ] **A 600-row Markdown table times out again.** (p2) [bug] (added 2026-12-11) `tests/render.bats` "a viewport of a
+  600-row table renders" fails with Neovim `v0.14.0-dev-5+ga130e44f5a`: no answer within 3 s (`frames: info` takes it
+  all), so bat shows the file. `cat` waits out the 8 s default first. 0.35.1 fails too; check whether the Neovim
+  upgrade brought `conceal_lines` or the injection cost back (`highlight_index` is not applied on this build).
+
 - [ ] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27)
   `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`
   (`-lt 30` ms) fail at load 18-24 (2026-11-27, other suites running), with plain bats as well as
@@ -280,6 +285,10 @@ Reviewed: 2026-11-03
   clean Ubuntu with pinned tools. Only the parsers Neovim bundles are installed, so tests that need others skip there.
 
 ## Filetype support
+
+- [ ] **bat 0.27 claims `config.cue`, so its fixture test fails.** (p3) [test] (added 2026-12-11) `tests/dispatch.bats`
+  "fixtures route to the filetype named by their directory": `nvcat-dispatch` hands `tests/fixtures/cue/config.cue` to
+  bat. Rename the fixture or set `prefer_over_bat` on the `cue` entry in `filetypes.json`.
 
 - [x] **SYNTAX.md has no regeneration script.** (p3) [chore] (done 2026-11-03 02:27) The Neovim-vs-bat comparison in `SYNTAX.md`
   was produced by an ad hoc Lua/Python scan plus hand review of extension collisions. `./gen-filetypes` now
