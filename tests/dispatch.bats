@@ -324,18 +324,16 @@ entry = filetypes.detect(sys.argv[2]); print(entry["filetype"] if entry else "")
   [[ $output == "bat --color=always "* ]]
 }
 
-# Print the fastest of 20 routings of $1, in ms. Load from other processes only adds time, so the minimum stays
-# meaningful on a busy machine where an average does not.
+# Print the fewest ms of processor time that one of 20 routings of $1 took. Load from other processes adds to the time
+# on the clock at once, and to this little.
 fastest_route_ms() {
-  local start end took best=
+  local TIMEFORMAT='%U %S' user system took best=
   for _ in {1..20}; do
-    start=${EPOCHREALTIME/[.,]/}
-    "$DISPATCH" --print "$1" >/dev/null || true
-    end=${EPOCHREALTIME/[.,]/}
-    took=$((end - start))
+    read -r user system < <({ time "$DISPATCH" --print "$1" >/dev/null || true; } 2>&1)
+    took=$((10#${user/[.,]/} + 10#${system/[.,]/}))
     if [ -z "$best" ] || [ "$took" -lt "$best" ]; then best=$took; fi
   done
-  echo $((best / 1000))
+  echo "$best"
 }
 
 @test "routing is fast" {
