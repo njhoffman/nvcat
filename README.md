@@ -299,6 +299,9 @@ themselves, so there it stays off. `highlight_index` in `--timings` shows `on`, 
 unavailable. `NVCAT_HIGHLIGHT_INDEX=0` turns it off, and `NVCAT_HIGHLIGHT_INDEX=1` turns it on where it is not
 needed.
 
+Neovim 0.14 also searches those trees for the height of each line of a Markdown file. A second index answers that, on the
+same terms; `NVCAT_HIGHLIGHT_INDEX=0` turns off both.
+
 ### Worker for fzf previews
 
 `NVCAT_WORKER=1` keeps one Neovim running for previews, so that moving through a list does not start one per file:

@@ -386,6 +386,94 @@ function M.index_highlighter()
   return "on"
 end
 
+-- From 0.14, Neovim measures a line's height with what it conceals, and asks the highlighter for each line
+-- (TSHighlighter._on_conceal). For that one row prepare_highlight_states walks every tree of the document, which for a long
+-- table costs more than drawing it. Answer single rows from the states of the whole document, kept by row until a tree or
+-- the text changes. They are Neovim's own states, in its order, so the marks are the same. NVCAT_HIGHLIGHT_INDEX=0 turns
+-- this off too. Returns "on", "off", "not needed: <reason>" or "unavailable: <reason>".
+function M.index_conceal()
+  if vim.env.NVCAT_HIGHLIGHT_INDEX == "0" then
+    return "off"
+  end
+  local ok, H = pcall(require, "vim.treesitter.highlighter")
+  if not ok or type(H) ~= "table" then
+    return "unavailable: vim.treesitter.highlighter does not load"
+  end
+  if H._nvcat_conceal_indexed then
+    return "on"
+  end
+  if type(H._on_conceal) ~= "function" then
+    return "not needed: Neovim's line heights do not ask the highlighter"
+  end
+  for _, name in ipairs({ "prepare_highlight_states", "on_changedtree" }) do
+    if type(H[name]) ~= "function" then
+      return "unavailable: TSHighlighter." .. name .. " is missing"
+    end
+  end
+  local missing = uses(H.prepare_highlight_states, { "_highlight_states", "for_each_tree", "root_range" })
+    or uses(H._on_conceal, { "prepare_highlight_states" })
+    or uses(H.new, { "on_changedtree", "register_cbs" })
+  if missing then
+    return "unavailable: the highlighter no longer uses " .. missing
+  end
+
+  local caches = setmetatable({}, { __mode = "k" })
+  local changed = H.on_changedtree
+  H.on_changedtree = function(self, ...)
+    caches[self] = nil
+    return changed(self, ...)
+  end
+
+  local prepare = H.prepare_highlight_states
+  -- Every state of the document; which of them a row has, for those of few rows; and the others, e.g. the document's own.
+  local function build(self, tick)
+    prepare(self, 0, math.huge)
+    local cache = { tick = tick, states = self._highlight_states, rows = {}, long = {} }
+    for i, state in ipairs(cache.states) do
+      local first, _, last = unpack(state.root_range)
+      if last - first > SPAN_LIMIT then
+        cache.long[#cache.long + 1] = i
+      else
+        for row = first, last do
+          cache.rows[row] = cache.rows[row] or {}
+          table.insert(cache.rows[row], i)
+        end
+      end
+    end
+    caches[self] = cache
+    return cache
+  end
+
+  H.prepare_highlight_states = function(self, srow, erow)
+    if srow ~= erow then
+      return prepare(self, srow, erow)
+    end
+    local tick = vim.api.nvim_buf_get_changedtick(self.bufnr)
+    local cache = caches[self]
+    if not cache or cache.tick ~= tick then
+      cache = build(self, tick)
+    end
+    local chosen = vim.list_slice(cache.rows[srow] or {})
+    for _, i in ipairs(cache.long) do
+      local range = cache.states[i].root_range
+      if range[1] <= srow and range[3] >= srow then
+        chosen[#chosen + 1] = i
+      end
+    end
+    table.sort(chosen)
+    local states = {}
+    for k, i in ipairs(chosen) do
+      states[k] = {} -- A copy: drawing the row moves a state's position forward.
+      for field, value in pairs(cache.states[i]) do
+        states[k][field] = value
+      end
+    end
+    self._highlight_states = states
+  end
+  H._nvcat_conceal_indexed = true
+  return "on"
+end
+
 -- paths: settings from config.py runtime_paths(); every key except render_markdown may be nil.
 -- channel: the RPC channel for the screen grab, or nil for the pager.
 function M.setup(channel, paths)
@@ -423,6 +511,7 @@ function M.setup(channel, paths)
     M.filter_link_urls(paths.link_schemes)
   end
   M.highlight_index = M.index_highlighter()
+  M.conceal_index = M.index_conceal()
   start = lap("setup: highlighter index", start)
   vim.cmd("highlight clear")
   if paths.theme then

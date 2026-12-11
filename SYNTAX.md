@@ -591,30 +591,30 @@ Other installed parsers are on the runtime path and may also highlight fences, b
 
 <!-- benchmark:start -->
 
-Latest run: 2026-12-11T13:24Z, version 0.37.4 (5897912-dirty), load 2.85, NVIM v0.14.0-dev-5+ga130e44f5a. Median of 3 runs after one warm-up, 100 columns; complete output uses `--all --budget 0`, viewport `--lines 40`, fzf sets `FZF_PREVIEW_COLUMNS=100` and `FZF_PREVIEW_LINES=40` (the time to the first usable fzf preview). `worker` and `worker-all` are previews from `NVCAT_WORKER=1`, viewport and with `nvcat-dispatch`'s flags, each following a different document; their Startup and Python RSS are 0 and Neovim RSS is its current size. Startup is the time until Neovim is set up (`--timings`), excluding Python's interpreter start; RSS is the peak of Neovim and of nvcat's Python. Averages compare wall time with all earlier runs in [benchmarks/history.tsv](benchmarks/history.tsv), Recent with the median of the last 5; regenerate with `benchmarks/run`.
+Latest run: 2026-12-11T13:44Z, version 0.37.5 (fb33e6b-dirty), load 2.88, NVIM v0.14.0-dev-5+ga130e44f5a. Median of 3 runs after one warm-up, 100 columns; complete output uses `--all --budget 0`, viewport `--lines 40`, fzf sets `FZF_PREVIEW_COLUMNS=100` and `FZF_PREVIEW_LINES=40` (the time to the first usable fzf preview). `worker` and `worker-all` are previews from `NVCAT_WORKER=1`, viewport and with `nvcat-dispatch`'s flags, each following a different document; their Startup and Python RSS are 0 and Neovim RSS is its current size. Startup is the time until Neovim is set up (`--timings`), excluding Python's interpreter start; RSS is the peak of Neovim and of nvcat's Python. Averages compare wall time with all earlier runs in [benchmarks/history.tsv](benchmarks/history.tsv), Recent with the median of the last 5; regenerate with `benchmarks/run`.
 
 | Sample | Lines | Code blocks | Mode | Latest (ms) | Average (ms) | Runs averaged | vs average | Recent (ms) | vs recent | Startup (ms) | Neovim RSS (MiB) | Python RSS (MiB) |
 |---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| [small](benchmarks/small.md) | 51 | 2 | complete | 411 | 358 | 31 | +15% | 332 | +24% | 68 | 25 | 20 |
-| [small](benchmarks/small.md) | 51 | 2 | viewport | 412 | 371 | 31 | +11% | 335 | +23% | 69 | 25 | 20 |
-| [small](benchmarks/small.md) | 51 | 2 | fzf | 394 | 326 | 24 | +21% | 328 | +20% | 64 | 25 | 20 |
-| [small](benchmarks/small.md) | 51 | 2 | worker | 118 | 130 | 2 | -10% | 130 | -10% | 0 | 86 | 0 |
-| [small](benchmarks/small.md) | 51 | 2 | worker-all | 119 | 116 | 2 | +3% | 116 | +3% | 0 | 85 | 0 |
-| [medium](benchmarks/medium.md) | 353 | 15 | complete | 899 | 865 | 31 | +4% | 685 | +31% | 76 | 57 | 25 |
-| [medium](benchmarks/medium.md) | 353 | 15 | viewport | 410 | 510 | 31 | -20% | 418 | -2% | 65 | 25 | 20 |
-| [medium](benchmarks/medium.md) | 353 | 15 | fzf | 415 | 457 | 24 | -9% | 491 | -15% | 67 | 25 | 20 |
-| [medium](benchmarks/medium.md) | 353 | 15 | worker | 134 | 255 | 2 | -47% | 255 | -47% | 0 | 86 | 0 |
-| [medium](benchmarks/medium.md) | 353 | 15 | worker-all | 359 | 386 | 2 | -7% | 386 | -7% | 0 | 90 | 0 |
-| [large](benchmarks/large.md) | 888 | 40 | complete | 1410 | 1568 | 31 | -10% | 901 | +56% | 105 | 63 | 34 |
-| [large](benchmarks/large.md) | 888 | 40 | viewport | 408 | 586 | 31 | -30% | 467 | -13% | 67 | 27 | 20 |
-| [large](benchmarks/large.md) | 888 | 40 | fzf | 410 | 536 | 24 | -23% | 464 | -12% | 69 | 26 | 20 |
-| [large](benchmarks/large.md) | 888 | 40 | worker | 109 | 876 | 2 | -88% | 876 | -88% | 0 | 90 | 0 |
-| [large](benchmarks/large.md) | 888 | 40 | worker-all | 942 | 968 | 2 | -3% | 968 | -3% | 0 | 94 | 0 |
-| [code](benchmarks/code.md) | 546 | 40 | complete | 891 | 855 | 31 | +4% | 698 | +28% | 92 | 59 | 28 |
-| [code](benchmarks/code.md) | 546 | 40 | viewport | 525 | 514 | 31 | +2% | 447 | +17% | 61 | 26 | 20 |
-| [code](benchmarks/code.md) | 546 | 40 | fzf | 533 | 454 | 24 | +17% | 431 | +24% | 68 | 25 | 20 |
-| [code](benchmarks/code.md) | 546 | 40 | worker | 147 | 241 | 2 | -39% | 241 | -39% | 0 | 95 | 0 |
-| [code](benchmarks/code.md) | 546 | 40 | worker-all | 368 | 369 | 2 | -0% | 369 | -0% | 0 | 102 | 0 |
+| [small](benchmarks/small.md) | 51 | 2 | complete | 408 | 360 | 32 | +13% | 394 | +4% | 63 | 25 | 20 |
+| [small](benchmarks/small.md) | 51 | 2 | viewport | 415 | 372 | 32 | +11% | 405 | +2% | 71 | 25 | 20 |
+| [small](benchmarks/small.md) | 51 | 2 | fzf | 415 | 329 | 25 | +26% | 394 | +5% | 65 | 25 | 20 |
+| [small](benchmarks/small.md) | 51 | 2 | worker | 135 | 126 | 3 | +7% | 124 | +9% | 0 | 72 | 0 |
+| [small](benchmarks/small.md) | 51 | 2 | worker-all | 111 | 117 | 3 | -5% | 117 | -5% | 0 | 72 | 0 |
+| [medium](benchmarks/medium.md) | 353 | 15 | complete | 840 | 866 | 32 | -3% | 899 | -7% | 75 | 57 | 25 |
+| [medium](benchmarks/medium.md) | 353 | 15 | viewport | 416 | 507 | 32 | -18% | 418 | -0% | 67 | 25 | 20 |
+| [medium](benchmarks/medium.md) | 353 | 15 | fzf | 421 | 456 | 25 | -8% | 491 | -14% | 65 | 25 | 20 |
+| [medium](benchmarks/medium.md) | 353 | 15 | worker | 112 | 215 | 3 | -48% | 134 | -16% | 0 | 73 | 0 |
+| [medium](benchmarks/medium.md) | 353 | 15 | worker-all | 303 | 377 | 3 | -20% | 378 | -20% | 0 | 74 | 0 |
+| [large](benchmarks/large.md) | 888 | 40 | complete | 1119 | 1563 | 32 | -28% | 1396 | -20% | 98 | 63 | 34 |
+| [large](benchmarks/large.md) | 888 | 40 | viewport | 430 | 581 | 32 | -26% | 467 | -8% | 64 | 26 | 20 |
+| [large](benchmarks/large.md) | 888 | 40 | fzf | 437 | 531 | 25 | -18% | 464 | -6% | 65 | 26 | 20 |
+| [large](benchmarks/large.md) | 888 | 40 | worker | 157 | 621 | 3 | -75% | 135 | +16% | 0 | 72 | 0 |
+| [large](benchmarks/large.md) | 888 | 40 | worker-all | 640 | 960 | 3 | -33% | 942 | -32% | 0 | 78 | 0 |
+| [code](benchmarks/code.md) | 546 | 40 | complete | 916 | 856 | 32 | +7% | 883 | +4% | 89 | 60 | 28 |
+| [code](benchmarks/code.md) | 546 | 40 | viewport | 523 | 514 | 32 | +2% | 525 | -0% | 66 | 26 | 20 |
+| [code](benchmarks/code.md) | 546 | 40 | fzf | 536 | 457 | 25 | +17% | 533 | +1% | 70 | 26 | 20 |
+| [code](benchmarks/code.md) | 546 | 40 | worker | 129 | 210 | 3 | -38% | 157 | -18% | 0 | 77 | 0 |
+| [code](benchmarks/code.md) | 546 | 40 | worker-all | 325 | 369 | 3 | -12% | 368 | -12% | 0 | 82 | 0 |
 
 <!-- benchmark:end -->
 

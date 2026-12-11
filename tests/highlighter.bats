@@ -115,10 +115,71 @@ table() {
   [ "$(python3 -c 'import json, sys; print(json.loads(sys.stdin.read())["highlight_index"])' <<<"$stderr")" = off ]
 }
 
+@test "the conceal index is on where Neovim asks the highlighter for line heights (fails when Neovim changes it)" {
+  profile_lua '' "local asks = type(require('vim.treesitter.highlighter')._on_conceal) == 'function'
+    io.write(tostring(asks), ' ', nvcat.index_conceal())"
+  [ "$status" -eq 0 ]
+  [[ $output == "true on" || $output == "false not needed:"* ]] ||
+    { echo "Neovim's highlighter changed: $output; update index_conceal in profile.lua"; return 1; }
+  NVCAT_HIGHLIGHT_INDEX=0 profile_lua '' 'io.write(nvcat.index_conceal())'
+  [ "$output" = off ]
+}
+
+@test "a highlighter without the parts the conceal index needs is left alone" {
+  profile_lua "package.loaded['vim.treesitter.highlighter'] = {
+      _on_conceal = function(self) self:prepare_highlight_states() end, on_changedtree = function() end,
+      prepare_highlight_states = function(self) self._highlight_states = self.tree:for_each_tree() end }" \
+    'io.write(nvcat.index_conceal())'
+  [ "$status" -eq 0 ]
+  [ "$output" = "unavailable: the highlighter no longer uses root_range" ]
+}
+
+@test "the conceal index gives every row the trees Neovim gives it, also after an edit" {
+  table 120 >"$BATS_TEST_TMPDIR/table.md"
+  cat "$ROOT/benchmarks/small.md" >>"$BATS_TEST_TMPDIR/table.md"
+  profile_lua '' "local H = require('vim.treesitter.highlighter')
+    if type(H._on_conceal) ~= 'function' then io.write('same 0') return end
+    local stock = H.prepare_highlight_states
+    assert(nvcat.index_conceal() == 'on')
+    vim.cmd.edit('$BATS_TEST_TMPDIR/table.md')
+    vim.treesitter.start(0, 'markdown')
+    local self = H.active[vim.api.nvim_get_current_buf()]
+    local rows, differing = 0, 0
+    local function describe(prepare, row)
+      prepare(self, row, row)
+      local out = {}
+      for _, state in ipairs(self._highlight_states) do
+        state.next_row = state.next_row + 1 -- As drawing does: it must not show in the next answer.
+        table.insert(out, { state.tstree:root():id(), state.root_range, state.next_row, state.highlighter_query._lang })
+      end
+      return vim.inspect(out)
+    end
+    local function check()
+      vim.treesitter.get_parser(0):parse(true)
+      for _ = 1, 2 do
+        for row = 0, vim.api.nvim_buf_line_count(0) - 1 do
+          rows = rows + 1
+          local got, want = describe(H.prepare_highlight_states, row), describe(stock, row)
+          if got ~= want then differing = differing + 1 end
+        end
+      end
+    end
+    check()
+    vim.api.nvim_buf_set_lines(0, 2, 3, false, { 'New *text*', '', '> a \`quote\`', '' })
+    check()
+    vim.api.nvim_buf_set_lines(0, 10, 60, false, {})
+    check()
+    io.write(differing == 0 and rows > 500 and 'same' or ('differs in ' .. differing .. ' of ' .. rows))"
+  [ "$status" -eq 0 ]
+  [[ $output == same* ]] || { echo "$output"; return 1; }
+}
+
 @test "the index leaves complete Markdown renders unchanged" {
   for file in "$FIXTURES/markdown/sample.md" "$ROOT/benchmarks/medium.md" "$ROOT/benchmarks/code.md"; do
     same_output --all "$file"
   done
+  table 300 >"$BATS_TEST_TMPDIR/table.md"
+  same_output --all --budget 0 "$BATS_TEST_TMPDIR/table.md"
 }
 
 @test "the index leaves table viewports unchanged, including the first and last rows" {

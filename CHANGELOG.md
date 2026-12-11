@@ -6,6 +6,14 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.5] - 2026-12-11
+
+### Fixed
+
+- Complete output of long Markdown files (`--all`, `nvcat-dispatch` previews) is faster on Neovim 0.14: 1,120 instead of
+  1,410 ms on the large benchmark sample, 640 instead of 940 from a warm worker, and 840 instead of 1,420 for a 600-row
+  table. nvcat indexes the syntax trees that Neovim searches for each line's height; `NVCAT_HIGHLIGHT_INDEX=0` turns it off.
+
 ## [0.37.4] - 2026-12-11
 
 ### Fixed
