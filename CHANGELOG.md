@@ -6,6 +6,8 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-11
+
 ### Added
 
 - A status line in the nvim pager: file, search count, tail and wrap, line and position. `--statusline` and the

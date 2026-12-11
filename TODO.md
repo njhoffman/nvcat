@@ -173,38 +173,6 @@ Reviewed: 2026-12-11
   among them `*/*_log` after `*_log` (line 66), which can never match. `gen-dispatch` could drop globs a previous pattern
   of the same `case` covers, for a shorter script and a clean lint.
 
-## Pager keys and display
-
-- [x] **`-t`/`--tail` as aliases of `-f`/`--follow`.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:05)
-  Done in 0.42.0.
-- [x] **Alt-t toggles tail (follow) mode in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:09) Needs the file watch to exist for any
-  file, not only under `--follow`.
-  Done in 0.42.0.
-- [x] **Alt-w toggles word wrap in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
-  Done in 0.42.0.
-- [x] **Editing keys do nothing in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07) `i`, `a`, `o`, `x` and the other keys that
-  would edit map to `<Nop>`, so no "Cannot make changes" message. `d` too (decided 2026-12-11).
-  Done in 0.42.0.
-- [x] **Ctrl-e opens the file in the user's own Neovim for editing.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:15) Not for stdin.
-  Decided 2026-12-11: at the current line, and the pager comes back on the saved file when it quits.
-  Done in 0.42.0.
-- [x] **Ctrl-d and Alt-Shift-{ quit the pager; Ctrl-o quits and prints the document, as `--cat` would.** (p2)
-  [feature] (added 2026-12-11) (done 2026-12-11 16:15) Ctrl-d is half a page down today (less's and Vim's key).
-  Done in 0.42.0.
-- [x] **Escape clears search highlights.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
-  Done in 0.42.0.
-- [x] **Yanked text pulses, like tiny-glimmer.nvim.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 16:38)
-  Done in 0.43.0.
-- [x] **`--scrollbar`: a scrollbar in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) Styled after the user's satellite.nvim
-  setup (`░`, SatelliteBar, search marks), with Nerd Font glyphs; `nerd_font = false` in config.toml switches to plain characters (decided 2026-12-11).
-  Done in 0.43.0.
-- [x] **`--statusline[=default|full|powerline|none|FORMAT]`: a status line in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34)
-  FORMAT uses `{tokens}` (decided 2026-12-11). Default on and minimal: file, line, total, percent, tail and wrap indicators, Nerd Font icons. Alt-s toggles it.
-  Done in 0.43.0.
-- [x] **The new pager options in the config file.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) `config.toml` already exists; it gains
-  statusline, scrollbar, wrap and tail keys, so they are set once.
-  Done in 0.43.0.
-
 ## Performance
 
 - [x] **One screen of a 600-row Markdown table takes 5 s.** (p2) [bug] (added 2026-12-11) (done 2026-12-11 06:32) `tests/render.bats` "a
@@ -489,6 +457,38 @@ Reviewed: 2026-12-11
   personal parsers and theme; skip it with a clear message when `find_paths()` reports missing dependencies.
 
 ## Completed
+
+### Pager keys and display (completed 2026-12-11)
+
+- [x] **`-t`/`--tail` as aliases of `-f`/`--follow`.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:05)
+  Done in 0.42.0.
+- [x] **Alt-t toggles tail (follow) mode in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:09) Needs the file watch to exist for any
+  file, not only under `--follow`.
+  Done in 0.42.0.
+- [x] **Alt-w toggles word wrap in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
+  Done in 0.42.0.
+- [x] **Editing keys do nothing in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07) `i`, `a`, `o`, `x` and the other keys that
+  would edit map to `<Nop>`, so no "Cannot make changes" message. `d` too (decided 2026-12-11).
+  Done in 0.42.0.
+- [x] **Ctrl-e opens the file in the user's own Neovim for editing.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:15) Not for stdin.
+  Decided 2026-12-11: at the current line, and the pager comes back on the saved file when it quits.
+  Done in 0.42.0.
+- [x] **Ctrl-d and Alt-Shift-{ quit the pager; Ctrl-o quits and prints the document, as `--cat` would.** (p2)
+  [feature] (added 2026-12-11) (done 2026-12-11 16:15) Ctrl-d is half a page down today (less's and Vim's key).
+  Done in 0.42.0.
+- [x] **Escape clears search highlights.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
+  Done in 0.42.0.
+- [x] **Yanked text pulses, like tiny-glimmer.nvim.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 16:38)
+  Done in 0.43.0.
+- [x] **`--scrollbar`: a scrollbar in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) Styled after the user's satellite.nvim
+  setup (`░`, SatelliteBar, search marks), with Nerd Font glyphs; `nerd_font = false` in config.toml switches to plain characters (decided 2026-12-11).
+  Done in 0.43.0.
+- [x] **`--statusline[=default|full|powerline|none|FORMAT]`: a status line in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34)
+  FORMAT uses `{tokens}` (decided 2026-12-11). Default on and minimal: file, line, total, percent, tail and wrap indicators, Nerd Font icons. Alt-s toggles it.
+  Done in 0.43.0.
+- [x] **The new pager options in the config file.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) `config.toml` already exists; it gains
+  statusline, scrollbar, wrap and tail keys, so they are set once.
+  Done in 0.43.0.
 
 ### Portability and repeatable validation (completed 2026-10-31)
 
