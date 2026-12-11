@@ -221,14 +221,14 @@ PY
 
 run_dirs() {
   find /tmp -maxdepth 1 -name 'nvcat-*' -type d ! -name 'nvcat-test.*' ! -name 'nvcat-sibling.*' \
-    2>/dev/null | sort
+    2>/dev/null | LC_ALL=C sort  # In a locale, uutils' comm and sort differ over names with underscores.
 }
 
 # Wait up to 5 s for the run directories not in $1 (an earlier run_dirs listing) to disappear.
 run_dirs_removed() {
   local new
   for _ in $(seq 1 100); do
-    new=$(comm -13 <(printf '%s\n' "$1") <(run_dirs))
+    new=$(LC_ALL=C comm -13 <(printf '%s\n' "$1") <(run_dirs))
     [ -z "$new" ] && return 0
     sleep 0.05
   done
@@ -250,10 +250,10 @@ run_dirs_removed() {
   "$NVCAT" --paging=never --columns 80 --all --budget 0 --timeout 30 "$REFERENCE/tables.md" >/dev/null 2>&1 &
   pid=$!
   for _ in $(seq 1 100); do
-    [ -n "$(comm -13 <(printf '%s\n' "$before") <(run_dirs))" ] && break
+    [ -n "$(LC_ALL=C comm -13 <(printf '%s\n' "$before") <(run_dirs))" ] && break
     sleep 0.02
   done
-  [ -n "$(comm -13 <(printf '%s\n' "$before") <(run_dirs))" ] || { echo "no run directory observed"; return 1; }
+  [ -n "$(LC_ALL=C comm -13 <(printf '%s\n' "$before") <(run_dirs))" ] || { echo "no run directory observed"; return 1; }
   kill -KILL "$pid"
   wait "$pid" 2>/dev/null || true
   run_dirs_removed "$before"
