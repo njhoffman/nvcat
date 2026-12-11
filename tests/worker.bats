@@ -185,6 +185,25 @@ started() {
   [ "$(stat_of refused)" -eq 2 ]
 }
 
+@test "a document with a query warning does not keep the worker from serving the next" {
+  mkdir -p "$BATS_TEST_TMPDIR/parsers/queries/kdl"
+  cp -r "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/parser" "$BATS_TEST_TMPDIR/parsers/" 2>/dev/null || true
+  [ -e "$BATS_TEST_TMPDIR/parsers/parser/kdl.so" ] || skip "no kdl parser here"
+  printf '(no_such_node) @x\n' >"$BATS_TEST_TMPDIR/parsers/queries/kdl/highlights.scm"
+  export NVCAT_PARSER_DIR=$BATS_TEST_TMPDIR/parsers
+  started
+  for _ in 1 2; do
+    run --separate-stderr "$NVCAT" "$ROOT/tests/fixtures/kdl/config.kdl"
+    [ "$status" -eq 0 ]
+    [[ $stderr == *'kdl highlights query failed'* ]]
+    previews=$(stat_of previews)
+    run --separate-stderr "$NVCAT" "$ROOT/tests/fixtures/just/justfile"
+    [ -z "$stderr" ]
+    [ "$(stat_of previews)" -eq $((previews + 1)) ]
+  done
+  [ "$(stat_of refused)" -eq 2 ]
+}
+
 @test "a file edited between previews shows its new content" {
   started
   file=$BATS_TEST_TMPDIR/edited.md

@@ -757,6 +757,7 @@ end
 -- A worker's clean slate between documents: nothing of the last one stays.
 function M.reset()
   M.open_done = false
+  M.warnings, reported = {}, {} -- A query or parser that fails again for the next document is reported for that one.
   M.timings = {}
   vim.cmd("silent! %bwipeout!")
 end
