@@ -25,6 +25,32 @@ Reviewed: 2026-12-11
 - [x] **Drop `index_highlighter` once Neovim fixes #42675.** (p3) [chore] (done 2026-11-09 14:08) Keep it off for the fixed versions
   (`tests/highlighter.bats` expects `on` for 0.12+) and drop the workaround notes. Fixed by neovim#42735;
   0.35.0 detects it (`root_range` in `prepare_highlight_states`) and reports `not needed`.
+- [ ] **A long Markdown file spends the whole budget measuring.** (p2) [bug] (added 2026-12-11) `--all` on 3,200 lines of Markdown takes 6.4 s to fall
+  back to bat (3.3 s through `nvcat-dispatch`): after drawing 1,000 rows, `M.info()` measures the rest, 4.3 s on Neovim 0.14.
+  Pass `max_height` of `MAX_ROWS + 1` for complete output as well: the answer is "too tall" past that.
+- [ ] **Hitting `--budget` or `--timeout` wastes another second.** (p2) [bug] (added 2026-12-11) `Renderer._close` sends `qa!` and waits up to 1 s for a
+  Neovim that is busy, which is why the limit was hit (`close` 1005 ms in `--timings`). Kill it at once in that case.
+- [ ] **After one query warning the worker serves nothing.** (p2) [bug] (added 2026-12-11) `M.reset()` keeps `M.warnings`, and the worker refuses any render
+  that has warnings, so one file with a broken query makes every later preview render twice until the worker restarts.
+  Confirmed on one Neovim: a kdl warning came back for a justfile. Clear them in `reset()`, but report each again when it recurs.
+- [ ] **Three inputs end in a Python traceback.** (p3) [bug] (added 2026-12-11) `--pager ' '` (IndexError in `hyperlinks()`), `nvcat '~nosuchuser/x'`
+  (RuntimeError, `expanduser()` outside the `try` in `input_path`) and `plugin_dirs = 3` in the config (TypeError).
+- [ ] **nvcat killed while starting can leave its `/tmp/nvcat-*` directory.** (p3) [bug] (added 2026-12-11) 1 of 60 runs sent SIGKILL during startup left
+  one, and fzf cancels previews all the time. Probably Neovim writing `nvim.log` while the cleanup child removes the directory,
+  before its PID is registered. Retry the removal, or register the PID sooner.
+- [ ] **Non-Markdown stdin falls back to bat as Markdown.** (p3) [bug] (added 2026-12-11) Input with `vim: ft=lua` over a limit is shown by bat from
+  `stdin.md`, with Markdown colors. Pass `--language`, or name the file after the filetype.
+- [ ] **The worker misses some environment changes.** (p3) [bug] (added 2026-12-11) `client_variable` in `nvcat_client.py` leaves out `XDG_DATA_HOME` and
+  `PATH`, which decide the plugins, the parsers and the `nvim` found, so a running worker keeps the old ones. From reading.
+- [ ] **A terminal over 500 columns or under 10 is refused.** (p3) [bug] (added 2026-12-11) `COLUMNS=600 nvcat FILE` prints "Supported dimensions".
+  Clamp a detected size; refuse only an explicit `--columns` or `--lines`.
+- [ ] **Use the worker for fzf previews by default?** (p3) [feature] (added 2026-12-11) large.md takes 135 ms from a warm worker against 700. A decision:
+  it keeps a Neovim of up to 200 MiB running for 10 minutes, so perhaps only in `nvcat-dispatch` and `examples/`.
+- [ ] **`nvcat <(command)` fails.** (p3) [feature] (added 2026-12-11) Process substitution and other pipes give "broken symbolic link to pipe". Read
+  them as stdin is read.
+- [ ] **nvcat takes one file.** (p3) [feature] (added 2026-12-11) `nvcat a b` is a usage error, where cat and bat print both.
+- [ ] **DEVELOPMENT.md lists only some of the code.** (p3) [docs] (added 2026-12-11) The runtime table lacks `config.py`, `filetypes.py` and the worker's
+  two files, and the syntax check parses `nvcat` and `readonly.py`, not `nvcat_cli.py`.
 - [ ] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
   fix (0.12 releases, dev builds before 2026-11-07) still use it. When the minimum Neovim has the fix, delete
   it, `tests/highlighter.bats` and `benchmarks/highlighter`, and the README and PERFORMANCE notes.
@@ -150,12 +176,51 @@ Reviewed: 2026-12-11
   large.md's 1340 ms with `--all`. It came with e6c73a72e6 in the same PR (1013 to 1431 ms). Dropping the hook is not an option (tried 2026-12-11): it
   is what lets Neovim wrap by the visible width, and without it 76 of the files tried wrapped early, counting hidden `**` and
   link URLs. Its cost is a parse and a walk over all injected trees per row; a faster hook has to keep the same marks.
+  Prototype that keeps the output: for a single row, `prepare_highlight_states` takes the trees from an index by row, rebuilt
+  when `on_changedtree` fires, instead of walking them all. large.md `--all` 1392 to 1100 ms, the 600-row table 1387 to 825;
+  no differences over 291 files. Like `index_highlighter` it patches private functions, so it needs the same feature checks.
 - [ ] **Injected queries cost 180-460 ms per Markdown render.** (p2) [perf] (added 2026-12-11) Compiling them is the largest cost
   left in a viewport: JavaScript about 107 ms, SQL 105, Rust 95, Bash 72, Python 50. Highlights are about two thirds, injections a
   third. Dropping the nested injections queries saves 60-180 ms but changes the output. Neovim now also compiles highlights
   eagerly when a child tree is added. `NVCAT_WORKER=1` avoids recompiling.
 - [x] **The next benchmark baseline would be the regressed one.** (p2) [chore] (added 2026-12-11) (done 2026-12-11 06:13) 0.37.1 removed
   `benchmarks/history.tsv`. Restored from `0293d52` in 0.37.2.
+- [ ] **One screen compiles every fenced language in the document.** (p1) [perf] (added 2026-12-11) The installed `markdown` injections query
+  marks `html_block` as `injection.combined`, and with any combined pattern Neovim (0.11 to 0.14) scans the whole document for
+  injections, whatever range is asked for. Without it, large.md `--lines 40` takes 426 instead of 706 ms, medium.md 413 instead
+  of 697, code.md 518 instead of 682. `tune_markdown_queries` in `profile.lua` can drop it with `rewrite_query`. Text stays the
+  same; a lone closing tag (`</details>`) loses a color (28 of 1036 renders), so keep the pattern when the document has HTML.
+- [ ] **A long document starts Neovim twice in the terminal.** (p2) [perf] (added 2026-12-11) With `--paging=auto`, `run()` renders a screen to see
+  whether the document fits, then starts the pager from nothing. First text of large.md after 1413 ms against 820 with
+  `--paging=always`, nvcat_cli.py 476 against 333. Skip the probe when the source is clearly taller than the screen (non-Markdown:
+  more lines than rows; Markdown can hide lines, so use a margin). The probe also vets `--filetype auto`, which must stay.
+- [ ] **Complete output shows nothing until all of it is ready.** (p2) [feature] (added 2026-12-11) `nvcat-dispatch` previews use `--all`, so an fzf
+  preview of large.md waits about 1.4 s where its first screen takes 0.7. Write the first screen when it is drawn, then the rest;
+  fzf shows a preview as it arrives. Decide what happens when the rest hits a limit, since bat cannot replace rows already printed.
+- [ ] **Setting the filetype twice costs about 20 ms.** (p2) [perf] (added 2026-12-11) `:edit` detects the filetype and runs its autocommands, then
+  `load()` and `highlight()` in `profile.lua` set it again. Setting it only when it differs: small.md 402 to 380 ms, output the
+  same over the corpus; 17 ms of each 50-70 ms worker render. Check filetypes nvcat overrides (helm, htmldjango, i3config).
+- [ ] **argparse imports Python's color support on every start.** (p2) [perf] (added 2026-12-11) On 3.14 each `add_argument` calls `_get_formatter`,
+  which imports `_colorize`, `dataclasses` and `inspect`, though `HelpParser` turns color off. A stubbed `_colorize` saves 17-21 ms
+  (init.lua 144 to 127). Override `_get_formatter` in `HelpParser` while options are being added; parsing common previews without
+  argparse would save about 15 more.
+- [ ] **A document over 1,000 rows is rendered in full, then discarded.** (p2) [perf] (added 2026-12-11) `--all` on a 6,000-line Python file takes 700 ms
+  to print what bat prints in 257. Outside Markdown every line takes at least a row, so a longer file can go to bat at once.
+  The fallback also runs `bat --help` each time (7 ms, `bat_strips_ansi`); `gen-dispatch` could record the answer.
+- [ ] **A viewport parses the whole of a non-Markdown file.** (p2) [perf] (added 2026-12-11) `highlight()` calls `parse(true)`, every injection
+  included. Parsing only the rows around the view takes a 2,800-line Lua file from 287 to 207 ms and a 6,000-line Python file from
+  271 to 248, same output on both. Use the real top line, and check languages with combined injections.
+- [ ] **CI and the tests do not notice a slower Neovim.** (p2) [test] (added 2026-12-11) CI runs 0.11.7 and 0.12.6 only, and the 0.14 slowdown went six
+  weeks unseen. Add a nightly job that may fail, and a test that counts work instead of time (calls to the highlighter's
+  conceal hook, languages loaded for one screen), which load cannot disturb. `benchmarks/run` could say when Neovim changed.
+- [ ] **The worker wipes the last document while the next one waits.** (p3) [perf] (added 2026-12-11) `nvcat.reset()` takes 15-18 ms at the start of a
+  50-70 ms preview. Run it after replying.
+- [ ] **Neovim is closed before the output is written.** (p3) [perf] (added 2026-12-11) `run()` waits for `qa!` (3-15 ms) before `emit()`. Write first, or
+  kill Neovim, which has nothing to save (justfile fixture 224 to 216 ms).
+- [ ] **Python's share of complete output.** (p3) [perf] (added 2026-12-11) On 890 rows, decoding the grid takes 80 ms and `ansi()` 71. `ansi()` builds a
+  list for each trailing blank cell and looks up the highlight again; a "visible when blank" flag per highlight avoids it. Not tried.
+- [ ] **One very long line takes over 4 s.** (p3) [perf] (added 2026-12-11) `--lines 40` on a 319 KB one-line JavaScript file: 4.3 of 4.7 s is Neovim's
+  redraw, and viewports have no budget. Send a file with such a line to bat, or to regex syntax, if that is faster.
 - [ ] **Performance docs describe an older Neovim.** (p3) [docs] (added 2026-12-11) `docs/PERFORMANCE.md` and the generated parts of
   `SYNTAX.md` were measured on v0.13.0-dev-1915 with bat 0.26.1; the machine has v0.14.0-dev-5 and bat 0.27.0. The README's
   tested versions stop at 0.13.0-dev too.
