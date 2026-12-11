@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent
 COLUMNS, LINES = 100, 40
 IDLE_SECONDS = 600
 REQUEST_SECONDS = 2  # For a client to send its one line, or take its reply.
+WIPE_SECONDS = 2  # To wipe a document after its preview, about 15 ms.
 GRACE_SECONDS = 0.3  # A cancelled render that Neovim cannot leave by then is cheaper to kill than to wait out.
 MAX_RSS_MIB = 200  # Neovim grows with what it has cached, and restarting it costs one slower preview.
 
@@ -73,12 +74,13 @@ def kill(renderer):
   renderer.close()
 
 
-def settle(renderer):
-  """After a cancelled render: True when Neovim answers within the grace period, else kill it and return False.
+def settle(renderer, seconds=GRACE_SECONDS):
+  """Wipe the last document, after a reply or a cancelled render: True when Neovim answers within the grace period,
+  else kill it and return False.
   Lua that is running cannot be interrupted over RPC, and a large file can hold Neovim for seconds."""
   renderer.watch = None
   renderer.budget_deadline = None
-  timeout, renderer.timeout = renderer.timeout, GRACE_SECONDS
+  timeout, renderer.timeout = renderer.timeout, seconds
   try:
     # Wiping can be the slow part, and work queued for the document follows it, so answer only after both.
     renderer.request("nvim_exec_lua", "nvcat.reset()", [])
@@ -96,6 +98,7 @@ class Worker:
     self.temporary = temporary
     self.renderer = None
     self.environment = None
+    self.clean = False  # Whether the Neovim has no document, so that the next preview need not wait for its wiping.
     self.files = []
     self.stamps = []
     self.width, self.height = COLUMNS, LINES
@@ -156,7 +159,9 @@ class Worker:
     renderer.timings = nvcat.Timings()
     renderer.ready.clear()
     renderer.errors.clear()
-    renderer.request("nvim_exec_lua", "nvcat.reset()", [])
+    if not self.clean:
+      renderer.request("nvim_exec_lua", "nvcat.reset()", [])
+    self.clean = False
     width, height, complete = request["width"], request["height"], request.get("complete", False)
     if complete:
       height = nvcat.complete_height(path, height, filetype)
@@ -193,7 +198,7 @@ class Worker:
       raise SystemExit(0)
     if request.get("stats"):
       running = self.renderer.process.pid if self.renderer else None
-      connection.sendall(json.dumps({**self.stats, "nvim": running}).encode())
+      connection.sendall(json.dumps({**self.stats, "nvim": running, "clean": self.clean}).encode())
       return
     if nvcat.client_gone(connection):  # Abandoned while it waited its turn.
       self.stats["skipped"] += 1
@@ -203,6 +208,10 @@ class Worker:
       connection.sendall(b"O %d\n" % len(output) + output)
       self.stats["previews"] += 1
       self.stats["parse_waits"] = self.renderer.timings.facts.get("parse_waits", 0)
+      self.clean = settle(self.renderer, WIPE_SECONDS)
+      if not self.clean:
+        self.stats["killed"] += 1
+        self.renderer = None
     except nvcat.ClientGone:
       self.stats["cancelled"] += 1
       if not settle(self.renderer):

@@ -204,6 +204,16 @@ started() {
   [ "$(stat_of refused)" -eq 2 ]
 }
 
+@test "the document is wiped after its preview, so that the next one need not wait for that" {
+  started
+  [ "$(stat_of clean)" = False ]
+  "$NVCAT" "$SAMPLE" >/dev/null
+  [ "$(stat_of clean)" = True ]
+  [ "$(stat_of killed)" -eq 0 ]
+  "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
+  [ "$(stat_of previews)" -eq 2 ]
+}
+
 @test "a file edited between previews shows its new content" {
   started
   file=$BATS_TEST_TMPDIR/edited.md
