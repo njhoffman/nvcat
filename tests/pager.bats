@@ -78,7 +78,9 @@ LUA
 }
 
 @test "Alt-t starts and stops following a file; stdin has nothing to follow" {
-  session tail-toggle "$DOCUMENT" --paging=always
+  session tail-toggle "$DOCUMENT" --paging=always --statusline=none
+  # With a status line, it says so there: the line is "|" once tail is off.
+  NVCAT_NERD_FONT=0 PAGER_TAIL_OFF='|' session tail-toggle "$DOCUMENT" --paging=always --statusline='{tail}|'
   PAGER_STEPS='[["\u001bt", "tail needs a file, not stdin"], ["q", null]]' STDIN_FILE=$DOCUMENT \
     session steps - --paging=always
 }
@@ -221,7 +223,8 @@ state_init() {
 return { apply = function()
   vim.keymap.set("n", "K", function()
     vim.cmd("redraw!")
-    local state = ("STATE wrap=%s hls=%s lines=%d"):format(vim.wo.wrap, vim.v.hlsearch, vim.api.nvim_buf_line_count(0))
+    local state = ("STATE wrap=%s hls=%s lines=%d ls=%d"):format(vim.wo.wrap, vim.v.hlsearch, vim.api.nvim_buf_line_count(0),
+      vim.o.laststatus)
     vim.api.nvim_echo({ { state } }, false, {})
   end, { buffer = true })
 end }
@@ -269,6 +272,47 @@ SH
   PAGER_STEPS='[["\u0005", null], ["\u0005", null], ["\u000f", null]]' PAGER_AFTER=EDITED_LINE session steps "$DOCUMENT" --paging=always
   [ "$(grep -c EDITED_LINE "$DOCUMENT")" -eq 3 ] && [ "$(cat "$EDITOR_ARGS")" = "+1 -- $DOCUMENT" ]
   PAGER_STEPS='[["\u0005", "nothing to edit"], ["q", null]]' STDIN_FILE=$DOCUMENT session steps - --paging=always
+}
+
+@test "the status line shows the file, the position and what is on; Alt-s hides it" {
+  state_init
+  NVCAT_NERD_FONT=0 PAGER_FIRST=pager.md PAGER_STEPS='[["G", "Bot"], ["gg", "Top"], ["\u001bt", "tail"],
+    ["/item 3\r", "[1/11]"], ["\u001bw", null], ["K", "STATE wrap=false"], ["\u001bs", null], ["K", "ls=0"],
+    ["\u001bs", null], ["K", "ls=2"], ["q", null]]' session steps "$DOCUMENT" --paging=always
+}
+
+@test "--statusline takes a format of tokens, none and powerline; a bad one is refused in one line" {
+  state_init
+  PAGER_FIRST="pager.md>>" PAGER_STEPS='[["G", "67 of 67"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always --statusline='<<{line} of {lines}, {file}>>'
+  PAGER_STEPS='[["K", "ls=0"], ["\u001bs", null], ["K", "ls=0"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always --statusline=none
+  PAGER_FIRST=$'\ue0b0' PAGER_STEPS='[["q", null]]' session steps "$DOCUMENT" --paging=always --statusline=powerline
+  NVCAT_NERD_FONT=off PAGER_FIRST='markdown |' PAGER_STEPS='[["q", null]]' \
+    session steps "$DOCUMENT" --paging=always --statusline=powerline
+  run --separate-stderr "$NVCAT" --paging=always --statusline='{line} {nope}' "$DOCUMENT"
+  [ "$status" -eq 1 ] && [[ $stderr == 'nvcat: statusline: {nope} is not a token; use {icon} '* ]]
+  NVCAT_STATUSLINE=plain run --separate-stderr "$NVCAT" --paging=always "$DOCUMENT"
+  [ "$status" -eq 1 ] && [[ $stderr == "nvcat: statusline: 'plain' is not default, full"* ]]
+}
+
+@test "--scrollbar shows where the view is, with a mark for each search match, and not for a file in view" {
+  PAGER_STEPS='[["G", "░"], ["gg/PAGER_BOTTOM\r", " -"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always --scrollbar
+  printf '# PAGER_TOP\n\nshort\n' > "$BATS_TEST_TMPDIR/short.md"
+  PAGER_STEPS='[["q", null]]' PAGER_ABSENT=░ session steps "$BATS_TEST_TMPDIR/short.md" --paging=always --scrollbar
+}
+
+@test "the config file sets the status line, scrollbar, wrapping and icons; --no-scrollbar wins" {
+  state_init
+  printf 'statusline = "[{lines}]"\nscrollbar = true\nwrap = false\nnerd_font = false\n' > "$NVCAT_CONFIG"
+  PAGER_FIRST='[67]' PAGER_STEPS='[["K", "STATE wrap=false"], ["G", "░"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+  PAGER_FIRST='[67]' PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["q", null]]' PAGER_ABSENT=░ \
+    session steps "$DOCUMENT" --paging=always --no-scrollbar
+  printf 'scrollbar = "maybe"\n' > "$NVCAT_CONFIG"
+  run --separate-stderr "$NVCAT" --paging=always "$DOCUMENT"
+  [ "$status" -eq 1 ] && [[ $stderr == *'scrollbar must be true or false'* ]]
 }
 
 @test "a yank goes to the clipboard, unless it names a register" {

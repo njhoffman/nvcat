@@ -29,6 +29,10 @@ KEYS = {
   "link_schemes": ("words", "URL schemes that become hyperlinks, a list or separated by spaces or commas, or all"),
   "color": ("string", "Color in the output: auto, always or never (unset: NO_COLOR, then always)"),
   "pace": ("string", "Print to a terminal at a readable pace: on, off, or visible characters per second"),
+  "statusline": ("string", "Status line in the nvim pager: default, full, powerline, none, or a format of {tokens}"),
+  "scrollbar": ("bool", "Scrollbar in the nvim pager"),
+  "wrap": ("bool", "Wrap long lines in the nvim pager (Alt-w turns it off and on)"),
+  "nerd_font": ("bool", "Nerd Font icons in the nvim pager's status line; off: plain characters"),
   "editor": ("string", "Editor that Ctrl-e in the nvim pager opens, a command line given +LINE and the file "
                        "(default: the nvim setting)"),
 }
@@ -67,11 +71,33 @@ def defaults():
     "parser_dir": data / "nvim/site",
     "pager": "nvim",
     "hyperlinks": "auto",
+    "statusline": "default",
+    "scrollbar": False,
+    "wrap": True,
+    "nerd_font": True,
     "link_schemes": DEFAULT_LINK_SCHEMES,
   }
 
 
 DEFAULT_LINK_SCHEMES = ["http", "https", "mailto"]
+# The nvim pager's status line: its styles, and the tokens of a format of one's own (as pager_ui.lua fills them).
+STATUSLINE_STYLES = ["default", "full", "powerline", "none"]
+STATUSLINE_TOKENS = ["icon", "file", "filetype", "size", "line", "lines", "column", "percent", "search", "tail", "wrap",
+                     "="]
+BOOLEANS = {"true": True, "on": True, "yes": True, "1": True, "false": False, "off": False, "no": False, "0": False}
+
+
+def statusline_problem(value):
+  """Why value is not a status line style or format, or None."""
+  if value in STATUSLINE_STYLES:
+    return None
+  unknown = [token for token in re.findall(r"\{([^{}]*)\}", value) if token not in STATUSLINE_TOKENS]
+  if unknown:
+    return (f"statusline: {{{unknown[0]}}} is not a token; use "
+            + " ".join(f"{{{token}}}" for token in STATUSLINE_TOKENS) + f", or one of {', '.join(STATUSLINE_STYLES)}")
+  if "{" not in value:
+    return f"statusline: {value!r} is not {', '.join(STATUSLINE_STYLES)} or a format with {{tokens}}"
+  return None
 DEFAULT_PACE = 800.0  # Visible characters per second: about ten full lines of 80 columns.
 
 
@@ -132,6 +158,11 @@ def load(path=None):
       settings[key] = [Path(match) for item in value for match in sorted(glob.glob(str(expand(item))))]
     elif kind == "path":
       settings[key] = expand(value)
+    elif kind == "bool":
+      setting = value if isinstance(value, bool) else BOOLEANS.get(str(value).strip().lower())
+      if setting is None:
+        raise ConfigError(f"{sources[key]}: {key} must be true or false (or on, off, yes, no, 1, 0), not {value!r}")
+      settings[key] = setting
     elif kind == "words":
       words = value if isinstance(value, list) else str(value).replace(",", " ").split()
       settings[key] = [str(word).lower() for word in words]
@@ -163,6 +194,8 @@ def problems(settings):
   for scheme in settings["link_schemes"] or []:
     if not re.fullmatch(r"[a-z][a-z0-9+.-]*", scheme):
       errors.append(f"link_schemes: {scheme!r} is not a URL scheme")
+  if settings["statusline"] and (problem := statusline_problem(settings["statusline"])):
+    errors.append(problem)
   try:
     pace_rate(settings["pace"])
   except ValueError as error:

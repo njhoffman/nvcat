@@ -18,6 +18,7 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
           for its text (null: for the screen to settle); then expects exit status $PAGER_STATUS (default 0)
           without pressing q. The screen must never show the text in $PAGER_ABSENT, when set, and must show the
           text in $PAGER_AFTER after the pager's own screen (the alternate screen) closes for the last time.
+          $PAGER_DUMP, when set, names a file for everything the terminal received (to replay in a terminal emulator).
 Every scenario also checks that no Neovim started by this checkout outlives nvcat.
 Prints "ok" on success; otherwise the reason and the tail of the screen output, and exits 1.
 """
@@ -183,6 +184,8 @@ if scenario == "steps":
       quiet()
     else:
       until(text, start, f"{text!r} after {keys!r}")
+  if os.environ.get("PAGER_DUMP"):
+    Path(os.environ["PAGER_DUMP"]).write_bytes(bytes(captured))
   expected = int(os.environ.get("PAGER_STATUS", "0"))
   finish(lambda status: status == expected)
   absent = os.environ.get("PAGER_ABSENT")
@@ -253,7 +256,7 @@ if scenario == "tail-toggle":
   append("APPENDED_FIRST")
   until("APPENDED_FIRST", start, "the appended line while following", timeout=5)
   quiet()
-  until("tail off", press("\x1bt"), "the message that following stopped")
+  until(os.environ.get("PAGER_TAIL_OFF", "tail off"), press("\x1bt"), "the sign that following stopped")
   quiet()
   start = len(captured)
   append("ZEBRA_UNFOLLOWED")

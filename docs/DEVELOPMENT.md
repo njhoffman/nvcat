@@ -12,6 +12,7 @@
 | `gen-dispatch`, `gen-filetypes` | Generate `nvcat-dispatch` and `filetypes.regex.json` |
 | `completions.py` | `nvcat completions SHELL`: scripts generated from the argument parser, imported only for that command |
 | `profile.lua` | Isolated Neovim options, theme and Markdown setup, render-ready signaling |
+| `pager_ui.lua` | The nvim pager's status line and scrollbar, loaded only by the pager |
 | `readonly.py` | Linux Landlock write restriction |
 | `queries/markdown/injections.scm` | C++ fence-label injection |
 
@@ -35,7 +36,7 @@ from pathlib import Path
 for path in [Path("nvcat"), Path("gen-dispatch"), Path("gen-filetypes"), *Path().glob("*.py")]:
     ast.parse(path.read_text(), filename=str(path))
 PY
-luac -p profile.lua
+luac -p profile.lua pager_ui.lua
 ./nvcat --columns 80 README.md > /tmp/nvcat-readme.ansi
 ./nvcat --columns 120 --lines 40 README.md > /tmp/nvcat-viewport.ansi
 ```

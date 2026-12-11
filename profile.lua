@@ -1174,10 +1174,16 @@ function M.pager(session)
   map("f", "<C-f>")
   map("b", "<C-b>")
   map("u", "<C-u>")
-  map("<Esc>", "<Cmd>nohlsearch<CR>")
+  map("<Esc>", "<Cmd>nohlsearch<Bar>lua if nvcat.ui then nvcat.ui.refresh() end<CR>")
   map("<M-w>", function()
     vim.wo.wrap = not vim.wo.wrap
   end)
+  -- The status line and scrollbar (pager_ui.lua), before pager_init so that it can change their colors.
+  local display = session.display ~= vim.NIL and session.display or nil
+  if display then
+    M.ui = dofile(session.paths.root .. "/pager_ui.lua").setup(display, session.path)
+    map("<M-s>", M.ui.toggle_statusline)
+  end
   -- Keys that would change the buffer do nothing, rather than say that it cannot be changed.
   for _, lhs in ipairs(M.EDITING_KEYS.normal) do
     map(lhs, "<Nop>")
@@ -1267,7 +1273,12 @@ function M.pager(session)
       M.tail = M.follow(session.path)
       message = "nvcat: tail on"
     end
-    vim.api.nvim_echo({ { message } }, false, {})
+    -- A status line shows it already; and a message after the reload would wait for Enter, below a status line.
+    if session.file and M.ui and vim.o.laststatus ~= 0 then
+      M.ui.refresh()
+    else
+      vim.api.nvim_echo({ { message } }, false, {})
+    end
   end)
 end
 

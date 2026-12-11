@@ -1,0 +1,319 @@
+-- nvcat's nvim pager: its status line and scrollbar. profile.lua's M.pager loads this file for the pager only, with
+-- the display settings nvcat resolved: {name, statusline, scrollbar, wrap, nerd_font}.
+local M = {}
+
+local GLYPHS = {
+  nerd = { file = "󰈙", tail = "󰞒", wrap = "󰖶", search = "󰍉", right = "", left = "",
+    thin_right = "", thin_left = "" },
+  plain = { file = "", tail = "tail", wrap = "wrap", search = "", right = "", left = "", thin_right = "|", thin_left = "|" },
+}
+local THUMB, MARK = "░", "-"
+
+-- The built-in styles, as segments: a segment whose tokens are all empty is left out. powerline draws the same
+-- segments as full, in colored blocks.
+local STYLES = {
+  default = { left = { "{icon} {file}" }, right = { "{search}", "{tail}", "{wrap}", "{line}/{lines}", "{percent}" } },
+  full = {
+    left = { "{icon} {file}", "{filetype}", "{size}" },
+    right = { "{search}", "{tail}", "{wrap}", "{line}:{column}/{lines}", "{percent}" },
+  },
+}
+STYLES.powerline = STYLES.full
+
+local display, path, win, glyphs
+local bar = {}
+local search_rows = { key = nil, rows = {} }
+
+local function escape(text)
+  return (tostring(text):gsub("%%", "%%%%"))
+end
+
+local function size(bytes)
+  for _, unit in ipairs({ "B", "K", "M", "G" }) do
+    if bytes < 1024 or unit == "G" then
+      return unit == "B" and ("%d%s"):format(bytes, unit) or ("%.1f%s"):format(bytes, unit)
+    end
+    bytes = bytes / 1024
+  end
+end
+
+-- Each token's text for the status line, already escaped for 'statusline'.
+local TOKENS = {
+  icon = function()
+    if not display.nerd_font then
+      return ""
+    end
+    if _G.MiniIcons then
+      local ok, icon = pcall(MiniIcons.get, "filetype", vim.bo.filetype)
+      if ok and icon then
+        return escape(icon)
+      end
+    end
+    return glyphs.file
+  end,
+  file = function()
+    return escape(vim.fn.fnamemodify(display.name, ":~:."))
+  end,
+  filetype = function()
+    return escape(vim.bo.filetype)
+  end,
+  size = function()
+    local stat = vim.uv.fs_stat(path)
+    return stat and size(stat.size) or ""
+  end,
+  line = function()
+    return tostring(vim.fn.line("."))
+  end,
+  lines = function()
+    return tostring(vim.fn.line("$"))
+  end,
+  column = function()
+    return tostring(vim.fn.virtcol("."))
+  end,
+  percent = function()
+    local current, total = vim.fn.line("."), vim.fn.line("$")
+    if total == 1 then
+      return "All"
+    elseif current == 1 then
+      return "Top"
+    elseif current == total then
+      return "Bot"
+    end
+    return ("%d%%%%"):format(math.floor(current / total * 100))
+  end,
+  search = function()
+    if vim.v.hlsearch == 0 or vim.fn.getreg("/") == "" then
+      return ""
+    end
+    local ok, count = pcall(vim.fn.searchcount, { maxcount = 9999, timeout = 50 })
+    if not ok or type(count) ~= "table" or (count.total or 0) == 0 then
+      return ""
+    end
+    local text = ("%d/%d"):format(count.current, count.total)
+    return display.nerd_font and glyphs.search .. " " .. text or "[" .. text .. "]"
+  end,
+  tail = function()
+    return nvcat.tail and glyphs.tail or ""
+  end,
+  wrap = function()
+    return vim.wo.wrap and glyphs.wrap or ""
+  end,
+  ["="] = function()
+    return "%="
+  end,
+}
+
+-- A format with its tokens filled in; the rest is literal text. Also whether every token in it was empty.
+local function fill(format)
+  local any, filled = false, false
+  local text = format:gsub("({?)([^{}]*)(}?)", function(open, inner, close)
+    if open == "{" and close == "}" and TOKENS[inner] then
+      any = true
+      local value = TOKENS[inner]()
+      filled = filled or value ~= ""
+      return value
+    end
+    return escape(open .. inner .. close)
+  end)
+  return text, any and not filled
+end
+
+local function segments(list)
+  local out = {}
+  for _, format in ipairs(list) do
+    local text, empty = fill(format)
+    if not empty then
+      out[#out + 1] = text
+    end
+  end
+  return out
+end
+
+local function powerline(style)
+  local left, right = segments(style.left), segments(style.right)
+  -- Left: an A block, then B blocks; right: C blocks for the indicators, then B for the position and A for the
+  -- percentage. A separator between blocks of two colors points from one into the other.
+  local function block(side, i)
+    if side == "left" then
+      return i == 1 and "A" or "B"
+    end
+    return i == #right and "A" or (i == #right - 1 and "B" or "C")
+  end
+  local parts = {}
+  for i, text in ipairs(left) do
+    local this, after = block("left", i), i < #left and block("left", i + 1) or "C"
+    -- Between blocks of one color, a thin separator in the block's own colors.
+    parts[#parts + 1] = this == after and ("%%#NvcatPower%s# %s %s"):format(this, text, glyphs.thin_right)
+      or ("%%#NvcatPower%s# %s %%#NvcatPower%sTo%s#%s"):format(this, text, this, after, glyphs.right)
+  end
+  parts[#parts + 1] = "%#NvcatPowerC#%="
+  for i, text in ipairs(right) do
+    local this, before = block("right", i), i > 1 and block("right", i - 1) or "C"
+    if this ~= before then
+      parts[#parts + 1] = ("%%#NvcatPower%sTo%s#%s"):format(before, this, glyphs.left)
+    elseif i > 1 then
+      parts[#parts + 1] = ("%%#NvcatPower%s#%s"):format(this, glyphs.thin_left)
+    end
+    parts[#parts + 1] = ("%%#NvcatPower%s# %s "):format(this, text)
+  end
+  return table.concat(parts)
+end
+
+function M.statusline()
+  local ok, line = pcall(function()
+    local style = STYLES[display.statusline]
+    if display.statusline == "powerline" then
+      return powerline(style)
+    elseif style then
+      return "%#NvcatStatusLine# " .. table.concat(segments(style.left), "  ") .. "%=" ..
+        table.concat(segments(style.right), "  ") .. " "
+    end
+    return "%#NvcatStatusLine#" .. fill(display.statusline)
+  end)
+  return ok and line or escape("nvcat: " .. tostring(line))
+end
+
+local function color(name, attribute)
+  local hl = vim.api.nvim_get_hl(0, { name = name, link = false })
+  return hl[attribute]
+end
+
+-- Highlight groups, as defaults that a theme or pager_init can replace. Powerline's blocks take their colors from the
+-- theme, and the separators between blocks are made from the blocks' own colors.
+function M.colors()
+  local normal_bg = color("Normal", "bg") or 0
+  local defaults = {
+    NvcatStatusLine = { link = "StatusLine" },
+    NvcatPowerA = { fg = normal_bg, bg = color("Directory", "fg") or color("Function", "fg") or 0x8888ff, bold = true },
+    NvcatPowerB = { fg = color("Normal", "fg"), bg = color("Visual", "bg") or color("CursorLine", "bg") or 0x444444 },
+    NvcatPowerC = { fg = color("StatusLine", "fg"), bg = color("StatusLine", "bg") or normal_bg },
+    NvcatScrollbar = vim.fn.hlexists("SatelliteBar") == 1 and { link = "SatelliteBar" }
+      or { fg = color("PmenuThumb", "bg") or color("Comment", "fg") },
+    NvcatScrollbarSearch = vim.fn.hlexists("SatelliteSearch") == 1 and { link = "SatelliteSearch" } or { link = "Search" },
+  }
+  for name, value in pairs(defaults) do
+    value.default = true
+    vim.api.nvim_set_hl(0, name, value)
+  end
+  for _, from in ipairs({ "A", "B", "C" }) do
+    for _, to in ipairs({ "A", "B", "C" }) do
+      vim.api.nvim_set_hl(0, ("NvcatPower%sTo%s"):format(from, to),
+        { fg = color("NvcatPower" .. from, "bg"), bg = color("NvcatPower" .. to, "bg") })
+    end
+  end
+end
+
+function M.toggle_statusline()
+  if display.statusline == "none" then
+    return
+  end
+  vim.o.laststatus = vim.o.laststatus == 0 and 2 or 0
+  M.refresh()
+end
+
+-- The rows of the scrollbar with a line that matches the search, while its matches are highlighted.
+local function matches(height, total)
+  local pattern = vim.fn.getreg("/")
+  if vim.v.hlsearch == 0 or pattern == "" or total > 200000 then
+    return {}
+  end
+  local buf = vim.api.nvim_win_get_buf(win)
+  local key = table.concat({ pattern, vim.b[buf].changedtick, height, tostring(vim.o.ignorecase) }, "\0")
+  if search_rows.key ~= key then
+    local rows = {}
+    local ok, regex = pcall(vim.regex, pattern)
+    if ok then
+      for line = 0, total - 1 do
+        if regex:match_line(buf, line) then
+          rows[math.floor(line / total * height)] = true
+        end
+      end
+    end
+    search_rows = { key = key, rows = rows }
+  end
+  return search_rows.rows
+end
+
+local function hide_bar()
+  if bar.win and vim.api.nvim_win_is_valid(bar.win) then
+    vim.api.nvim_win_close(bar.win, true)
+  end
+  bar.win = nil
+end
+
+-- The scrollbar: a column at the window's right edge, with the thumb where the view is in the file and a mark on
+-- each row with a search match. Hidden while the whole file is in view.
+function M.scrollbar()
+  if not display.scrollbar or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  local height, width = vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win)
+  local total = vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(win))
+  local top, bottom = vim.fn.line("w0", win), vim.fn.line("w$", win)
+  if (top <= 1 and bottom >= total) or height < 1 or width < 2 then
+    hide_bar()
+    return
+  end
+  local thumb = math.max(1, math.floor(height * (bottom - top + 1) / total + 0.5))
+  local start = math.min(math.floor((top - 1) / total * height), height - thumb)
+  if bottom >= total then
+    start = height - thumb
+  end
+  bar.buf = bar.buf and vim.api.nvim_buf_is_valid(bar.buf) and bar.buf or vim.api.nvim_create_buf(false, true)
+  local config = { relative = "win", win = win, row = 0, col = width - 1, width = 1, height = height,
+    focusable = false, style = "minimal", zindex = 40 }
+  if bar.win and vim.api.nvim_win_is_valid(bar.win) then
+    vim.api.nvim_win_set_config(bar.win, config)
+  else
+    config.noautocmd = true
+    bar.win = vim.api.nvim_open_win(bar.buf, false, config)
+    vim.wo[bar.win].winblend = 100
+    vim.wo[bar.win].winhighlight = "Normal:Normal"
+  end
+  local marks = matches(height, total)
+  local rows, highlights = {}, {}
+  for row = 0, height - 1 do
+    local in_thumb = row >= start and row < start + thumb
+    rows[row + 1] = marks[row] and MARK or (in_thumb and THUMB or " ")
+    highlights[row + 1] = marks[row] and "NvcatScrollbarSearch" or (in_thumb and "NvcatScrollbar" or nil)
+  end
+  vim.api.nvim_buf_set_lines(bar.buf, 0, -1, false, rows)
+  local namespace = vim.api.nvim_create_namespace("nvcat_scrollbar")
+  vim.api.nvim_buf_clear_namespace(bar.buf, namespace, 0, -1)
+  for row, group in pairs(highlights) do
+    vim.api.nvim_buf_set_extmark(bar.buf, namespace, row - 1, 0, { end_col = #rows[row], hl_group = group })
+  end
+end
+
+function M.refresh()
+  if display then
+    pcall(M.scrollbar)
+    vim.cmd.redrawstatus()
+  end
+end
+
+function M.setup(settings, file)
+  display, path, win = settings, file, vim.api.nvim_get_current_win()
+  glyphs = GLYPHS[display.nerd_font and "nerd" or "plain"]
+  vim.wo.wrap = display.wrap
+  M.colors()
+  if display.statusline ~= "none" then
+    vim.o.laststatus = 2
+    vim.o.statusline = "%!v:lua.nvcat.ui.statusline()"
+  end
+  local group = vim.api.nvim_create_augroup("nvcat_pager_ui", {})
+  -- After pager_init, so that its colors are the ones powerline's separators are made from.
+  vim.api.nvim_create_autocmd({ "VimEnter", "ColorScheme" }, { group = group, callback = function()
+    M.colors()
+    M.refresh()
+  end })
+  if display.scrollbar then
+    vim.api.nvim_create_autocmd({ "WinScrolled", "CursorMoved", "VimResized", "WinResized", "BufReadPost",
+      "CmdlineLeave", "OptionSet" }, { group = group, callback = vim.schedule_wrap(function()
+      pcall(M.scrollbar)
+    end) })
+  end
+  return M
+end
+
+return M

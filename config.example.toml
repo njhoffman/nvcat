@@ -54,6 +54,21 @@
 # warning. See examples/pager-init.lua.
 # pager_init = "~/.config/nvcat/pager.lua"
 
+# The nvim pager's status line: default, full, powerline, none, or a format of tokens such as
+# "{icon} {file}{=}{line}/{lines} {percent}" (nvcat --help lists the tokens). --statusline and NVCAT_STATUSLINE
+# override. Default: default.
+# statusline = "powerline"
+
+# A scrollbar in the nvim pager, with marks for search matches. --scrollbar/--no-scrollbar and NVCAT_SCROLLBAR override.
+# Default: false.
+# scrollbar = true
+
+# Wrap long lines in the nvim pager (Alt-w turns it off and on). Default: true.
+# wrap = false
+
+# Nerd Font icons and powerline separators in the pager's status line; false uses plain characters. Default: true.
+# nerd_font = false
+
 # Editor that Ctrl-e in the nvim pager opens: a command line, given +LINE, -- and the file. When it quits, the pager
 # shows the saved file where it was. NVCAT_EDITOR overrides. Default: the nvim key's Neovim, with your own config.
 # editor = "nvim"

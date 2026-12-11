@@ -998,15 +998,16 @@ PAGER_PRINT, PAGER_EDIT = 100, 101
 REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the view Ctrl-e leaves.
 
 
-def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True, view=None):
+def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True, view=None, display=None):
   """Open the document in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
   file: whether path is the user's file, which Alt-t can follow, and not stdin's copy. view: where to open
-  ({line, top, wrap, tail}), as Ctrl-e left it. When the pager exits for Ctrl-e, its view goes to REPORT."""
+  ({line, top, wrap, tail}), as Ctrl-e left it. When the pager exits for Ctrl-e, its view goes to REPORT.
+  display: {name, statusline, scrollbar, wrap, nerd_font} for pager_ui.lua."""
   require_nvim_version(executable)
   env = isolated_environment(temporary)
   view_file = Path(temporary) / "view.json"
   env["NVCAT_SESSION"] = json.dumps({"paths": paths, "path": str(path), "filetype": filetype,
-                                     "syntax": syntax, "follow": follow, "file": file, "view": view,
+                                     "syntax": syntax, "follow": follow, "file": file, "view": view, "display": display,
                                      "edit": str(view_file) if file and REPORT is not None else None})
   command = nvim_command(executable, "-c", "lua nvcat.pager(vim.json.decode(vim.env.NVCAT_SESSION))")
   # Keys come from the terminal even when the document came from stdin.
@@ -1104,6 +1105,12 @@ def main():
   parser.add_argument("-f", "--follow", "-t", "--tail", dest="follow", action="store_true",
                       help="Page the file and reload it as it changes, staying at the end while the cursor is on "
                       "the last line (like less +F or tail -f). Needs the nvim pager, a terminal and a file")
+  parser.add_argument("--statusline", nargs="?", const="default", metavar="STYLE",
+                      help="Status line in the nvim pager: default, full, powerline, none, or a format such as "
+                      "'{file}{=}{line}/{lines} {percent}' (tokens: " + " ".join(f"{{{token}}}" for token in config.STATUSLINE_TOKENS)
+                      + "). Defaults to the configured statusline, then default; Alt-s hides it")
+  parser.add_argument("--scrollbar", action=argparse.BooleanOptionalAction,
+                      help="A scrollbar in the nvim pager; defaults to the configured scrollbar, then off")
   parser.add_argument("--pace", nargs="?", const="on", type=pace_argument, metavar="RATE",
                       help=f"Print to a terminal at a readable pace, line by line, instead of paging: RATE visible "
                       f"characters per second (default: {config.DEFAULT_PACE:.0f}), or off. Pipes and fzf previews are "
@@ -1197,6 +1204,21 @@ def each_file(args):
         os.waitpid(child, 0)  # It stops its Neovim first.
     raise
   return status
+
+
+def pager_display(args, settings):
+  """What the nvim pager shows besides the document: the command line's choices, then the config's."""
+  statusline = args.statusline or settings["statusline"] or "default"
+  if problem := config.statusline_problem(statusline):
+    raise PreviewError(problem)
+  pipe = is_pipe(args.file)
+  return {
+    "name": "stdin" if pipe or args.file is None or str(args.file) == "-" else str(args.file),
+    "statusline": statusline,
+    "scrollbar": args.scrollbar if args.scrollbar is not None else bool(settings["scrollbar"]),
+    "wrap": settings["wrap"] is not False,
+    "nerd_font": settings["nerd_font"] is not False,
+  }
 
 
 def edit_loop(args, settings, path):
@@ -1390,6 +1412,7 @@ def run(args, timings):
   if pager == "nvim" and not args.use_color and not args.follow:
     pager = resolve_pager("less")  # Neovim's own screen would be in color.
   paths = find_paths(settings)
+  display = pager_display(args, settings)
   start = timings.since("config", start)
   pipe = is_pipe(args.file)
   stdin = pipe or str(args.file) == "-"
@@ -1434,7 +1457,7 @@ def run(args, timings):
       timings.facts["pager"] = "nvim (not timed)"
       # A followed file is shown whatever Neovim detects: there is no bat to hand it to once the pager runs.
       status = page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
-                         follow=True, view=view)
+                         follow=True, view=view, display=display)
       if status != PAGER_PRINT:
         return status
       args.follow, args.paging = False, "never"  # Ctrl-o: print the document, as --cat does.
@@ -1475,7 +1498,7 @@ def run(args, timings):
       timings.facts["pager"] = "nvim (not timed)"
       # The probe accepted Neovim's filetype, and the pager's own detection reaches the same one.
       status = page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
-                         file=not stdin, view=view)
+                         file=not stdin, view=view, display=display)
       if status != PAGER_PRINT:
         return status
       args.paging = "never"  # Ctrl-o: print the document, as --cat does.

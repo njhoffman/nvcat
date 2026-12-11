@@ -194,12 +194,15 @@ Reviewed: 2026-12-11
 - [x] **Escape clears search highlights.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
   Done in 0.42.0.
 - [ ] **Yanked text pulses, like tiny-glimmer.nvim.** (p3) [feature] (added 2026-12-11)
-- [ ] **`--scrollbar`: a scrollbar in the pager.** (p2) [feature] (added 2026-12-11) Styled after the user's satellite.nvim
+- [x] **`--scrollbar`: a scrollbar in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) Styled after the user's satellite.nvim
   setup (`░`, SatelliteBar, search marks), with Nerd Font glyphs; `nerd_font = false` in config.toml switches to plain characters (decided 2026-12-11).
-- [ ] **`--statusline[=default|full|powerline|none|FORMAT]`: a status line in the pager.** (p2) [feature] (added 2026-12-11)
+  Done in 0.43.0.
+- [x] **`--statusline[=default|full|powerline|none|FORMAT]`: a status line in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34)
   FORMAT uses `{tokens}` (decided 2026-12-11). Default on and minimal: file, line, total, percent, tail and wrap indicators, Nerd Font icons. Alt-s toggles it.
-- [ ] **The new pager options in the config file.** (p2) [feature] (added 2026-12-11) `config.toml` already exists; it gains
+  Done in 0.43.0.
+- [x] **The new pager options in the config file.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) `config.toml` already exists; it gains
   statusline, scrollbar, wrap and tail keys, so they are set once.
+  Done in 0.43.0.
 
 ## Performance
 

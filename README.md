@@ -41,7 +41,7 @@ just install   # generate nvcat-dispatch, then symlink it and nvcat into ~/.loca
 just uninstall
 ```
 
-The commands are linked, not copied: nvcat finds `nvcat_cli.py`, `completions.py`, `profile.lua`, `readonly.py`, `config.py`,
+The commands are linked, not copied: nvcat finds `nvcat_cli.py`, `completions.py`, `profile.lua`, `pager_ui.lua`, `readonly.py`, `config.py`,
 `filetypes.*` and `queries/` next to its real path, so keep the checkout in place. `nvcat-dispatch` and
 `filetypes.bat.json` are generated on each machine from its bat and are not tracked; run `just dispatch` (or
 `just install` again) after updating the checkout or changing bat's config, and `nvcat --check` warns while
@@ -195,6 +195,17 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   also starts it in a pager opened without `--follow` (not for stdin). It needs the `nvim` pager, a terminal
   and a file (not stdin), cannot be combined with `--paging=never`, `--lines` or `--start-line`, and is not
   subject to the 10 MiB input limit.
+
+  A status line at the bottom shows the file, the search count, whether tail and wrapping are on, the line and the
+  position in the file; `Alt-s` hides and shows it. `--statusline` (or the `statusline` config key) picks it:
+  `default`; `full`, which adds the filetype, size and column; `powerline`, the same in colored blocks with powerline
+  separators; `none`; or a format of your own, whose tokens are `{icon}`, `{file}`, `{filetype}`, `{size}`, `{line}`,
+  `{lines}`, `{column}`, `{percent}`, `{search}`, `{tail}`, `{wrap}` and `{=}` (the rest goes to the right), as in
+  `--statusline='{file}{=}{line}/{lines} {percent}'`. `--scrollbar` (or `scrollbar = true`) adds a scrollbar at the
+  right edge, with a mark on each row that has a search match. Icons and separators are Nerd Font glyphs; set
+  `nerd_font = false` for a terminal without one. The highlight groups `NvcatStatusLine`, `NvcatPowerA`, `NvcatPowerB`,
+  `NvcatPowerC`, `NvcatScrollbar` (by default your theme's `SatelliteBar`, if it has one) and `NvcatScrollbarSearch`
+  can be set from `pager_init`. `wrap = false` starts the pager without wrapping.
 - **`less`**: the rendered output is piped into `less -R` (`$LESS` applies). less runs with
   `LESSHISTFILE=-` because Landlock blocks writes outside the run directory, and with
   `LESSUTFCHARDEF=e000-f8ff:p,f0000-ffffd:p,100000-10fffd:p` (unless you set your own) so it shows Nerd Font
