@@ -854,12 +854,25 @@ function M.resized(token)
   M.update("PreviewResize", true)
 end
 
+-- Parse the lines a height is about to be counted over. Neovim 0.14 would parse them one by one as it counts, and each
+-- paragraph's new tree drops the index of index_conceal, which then costs lines x trees.
+local function parse_ahead(first, rows)
+  local active = M.conceal_index == "on" and vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()]
+  if active then
+    active.tree:parse(rows and { first, math.min(first + rows, vim.api.nvim_buf_line_count(0)) } or true)
+  end
+end
+
 -- limit: the most rows worth counting, or nil to count the whole document. Neovim 0.14 (neovim#42370) parses each line
 -- it measures, so a viewport counts only a little past the screen. 0.11 has no max_height, and none of that cost.
 function M.info(limit)
   local max_height = vim.fn.has("nvim-0.12") == 1 and limit or nil
   local view = vim.fn.winsaveview()
   local namespace = vim.api.nvim_get_namespaces()["render-markdown.nvim"]
+  parse_ahead(0, max_height)
+  if view.topline > 1 then
+    parse_ahead(view.topline - 1, max_height)
+  end
   return {
     total_height = vim.api.nvim_win_text_height(0, { max_height = max_height }).all,
     remaining_height = vim.api.nvim_win_text_height(0, { start_row = view.topline - 1, max_height = max_height }).all,
