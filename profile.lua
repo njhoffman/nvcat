@@ -641,7 +641,8 @@ local function set_filetype(filetype)
   end
 end
 
-local function highlight(filetype, lang, syntax)
+-- rows: the first and last the parser has to cover, for a viewport; every row without.
+local function highlight(filetype, lang, syntax, rows)
   local start = hrtime()
   set_filetype(filetype)
   start = lap("open: filetype", start)
@@ -662,7 +663,7 @@ local function highlight(filetype, lang, syntax)
   end
   if treesitter then
     -- Parse synchronously, injections included, so the captured screen is fully highlighted.
-    vim.treesitter.get_parser(0, lang):parse(true)
+    vim.treesitter.get_parser(0, lang):parse(rows or true)
     lap("open: parse", start)
     M.engine = "treesitter"
   else
@@ -710,7 +711,7 @@ end
 -- Markdown fallback, or {accept} (--filetype auto and any) to use Neovim's detection only for a filetype in accept.
 -- syntax: "auto" (default) or "regex"; regex Markdown skips render-markdown.
 -- Returns the detected filetype ("" for none) when accept rules it out, before any highlighting.
-local function load(path, spec, syntax, viewport)
+local function load(path, spec, syntax, rows)
   M.syntax = syntax
   if M.limited_injections then -- By the last document of a worker.
     limit_injections(false)
@@ -743,14 +744,14 @@ local function load(path, spec, syntax, viewport)
     start = hrtime()
     set_filetype("markdown")
     start = lap("open: filetype", start)
-    if viewport and not may_have_html() then
+    if rows and not may_have_html() then
       limit_injections(true)
     end
     vim.treesitter.start(0, "markdown")
     lap("open: treesitter start", start)
     M.engine = "render-markdown"
   else
-    highlight(M.filetype, M.lang, syntax)
+    highlight(M.filetype, M.lang, syntax, rows)
   end
 end
 
@@ -765,7 +766,8 @@ end
 function M.open(path, line, token, spec, syntax, viewport)
   M.token = token
   vim.v.errmsg = ""
-  local unsupported = load(path, spec, syntax, viewport)
+  -- A few rows more than the screen: the highlighter asks for one or two past it, and would parse those asynchronously.
+  local unsupported = load(path, spec, syntax, viewport and { math.max(0, line - 2), line + vim.o.lines + 10 } or nil)
   if unsupported then
     return { unsupported = unsupported }
   end
