@@ -189,7 +189,8 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
 
   `-f`/`--follow` (or `-t`/`--tail`) opens the pager at the end of the file and reloads it as it changes, like `less +F` or
   `tail -f`: while the cursor is on the last line the view stays at the end; moving up pauses that and `G` or
-  `F` resumes it. A truncated, replaced or recreated file is reloaded. It needs the `nvim` pager, a terminal
+  `F` resumes it. A truncated, replaced or recreated file is reloaded. `Alt-t` stops following and starts again, and
+  also starts it in a pager opened without `--follow` (not for stdin). It needs the `nvim` pager, a terminal
   and a file (not stdin), cannot be combined with `--paging=never`, `--lines` or `--start-line`, and is not
   subject to the 10 MiB input limit.
 - **`less`**: the rendered output is piped into `less -R` (`$LESS` applies). less runs with

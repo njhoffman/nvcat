@@ -9,6 +9,7 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 ### Added
 
 - `-t`/`--tail` are aliases of `-f`/`--follow`.
+- `Alt-t` in the nvim pager starts and stops following the file, as `--follow` does.
 - In the nvim pager, `Ctrl-d` and `Alt-Shift-{` quit, `Esc` clears search highlights and `Alt-w` turns wrapping off and on.
 
 ### Changed

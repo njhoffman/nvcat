@@ -177,7 +177,7 @@ Reviewed: 2026-12-11
 
 - [x] **`-t`/`--tail` as aliases of `-f`/`--follow`.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:05)
   Done in 0.42.0.
-- [~] **Alt-t toggles tail (follow) mode in the pager.** (p2) [feature] (added 2026-12-11) Needs the file watch to exist for any
+- [x] **Alt-t toggles tail (follow) mode in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:09) Needs the file watch to exist for any
   file, not only under `--follow`.
 - [x] **Alt-w toggles word wrap in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
 - [x] **Editing keys do nothing in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07) `i`, `a`, `o`, `x` and the other keys that

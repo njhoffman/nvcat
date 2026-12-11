@@ -993,12 +993,13 @@ def require_nvim_version(executable):
     raise PreviewError(f"Neovim {'.'.join(map(str, MIN_NVIM))} or later is required, found {found[0][6:]}")
 
 
-def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False):
-  """Open the document in a read-only Neovim on this terminal (q quits); return Neovim's exit status."""
+def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True):
+  """Open the document in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
+  file: whether path is the user's file, which Alt-t can follow, and not stdin's copy."""
   require_nvim_version(executable)
   env = isolated_environment(temporary)
   env["NVCAT_SESSION"] = json.dumps({"paths": paths, "path": str(path), "filetype": filetype,
-                                           "syntax": syntax, "follow": follow})
+                                     "syntax": syntax, "follow": follow, "file": file})
   command = nvim_command(executable, "-c", "lua nvcat.pager(vim.json.decode(vim.env.NVCAT_SESSION))")
   # Keys come from the terminal even when the document came from stdin.
   keyboard = None if sys.stdin.isatty() else open("/dev/tty", "rb")
@@ -1405,7 +1406,8 @@ def run(args, timings):
           return 0
       timings.facts["pager"] = "nvim (not timed)"
       # The probe accepted Neovim's filetype, and the pager's own detection reaches the same one.
-      return page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax)
+      return page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
+                       file=not stdin)
     if all_rows:
       height = complete_height(path, height, filetype)
     restrict_writes(temporary)

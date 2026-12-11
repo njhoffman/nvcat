@@ -1132,6 +1132,12 @@ function M.check_queries(langs, installed)
   io.stdout:write(vim.json.encode(report))
 end
 
+-- What tells a change of the file: its inode, size and modification time.
+local function signature(path)
+  local stat = vim.uv.fs_stat(path)
+  return stat and table.concat({ stat.ino, stat.size, stat.mtime.sec, stat.mtime.nsec }, ":") or nil
+end
+
 -- Keys that change the buffer, in normal mode and in visual mode: the pager maps them to nothing.
 M.EDITING_KEYS = {
   normal = { "i", "I", "a", "A", "o", "O", "x", "X", "s", "S", "c", "C", "r", "R", "p", "P", "J", "d", "D", ".",
@@ -1224,36 +1230,48 @@ function M.pager(session)
       vim.api.nvim_echo({ { message, "WarningMsg" } }, true, {})
     end) })
   end
+  M.signature = signature(session.path)
   if session.follow then
-    M.follow(session.path)
-    map("F", "G") -- less: follow again.
+    M.tail = M.follow(session.path)
   end
+  map("F", "G") -- less: follow again.
+  -- Alt-t starts or stops following the file, as --follow does; stdin was read once, so there is nothing to follow.
+  map("<M-t>", function()
+    local message
+    if not session.file then
+      message = "nvcat: tail needs a file, not stdin"
+    elseif M.tail then
+      M.tail.stop()
+      M.tail = nil
+      message = "nvcat: tail off"
+    else
+      M.tail = M.follow(session.path)
+      message = "nvcat: tail on"
+    end
+    vim.api.nvim_echo({ { message } }, false, {})
+  end)
 end
 
--- Follow mode (--follow): reload the file when it changes, like less +F or tail -f. While the cursor is on the
--- last line the view stays at the end; moving up pauses that, and G or F resumes it. An inotify watch reacts
+-- Follow mode (--follow, Alt-t): reload the file when it changes, like less +F or tail -f. While the cursor is on
+-- the last line the view stays at the end; moving up pauses that, and G or F resumes it. An inotify watch reacts
 -- at once and a one-second poll covers filesystems without events and a file that was replaced or removed.
-local function signature(path)
-  local stat = vim.uv.fs_stat(path)
-  return stat and table.concat({ stat.ino, stat.size, stat.mtime.sec, stat.mtime.nsec }, ":") or nil
-end
-
+-- M.signature is the file as the buffer shows it, so a change made before following started is reloaded too.
+-- Returns {stop = function}.
 function M.follow(path)
   local buf, win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
-  local last = signature(path)
   local following = true
   vim.cmd("normal! G")
-  vim.api.nvim_create_autocmd("CursorMoved", { buffer = buf, callback = function()
+  local moved = vim.api.nvim_create_autocmd("CursorMoved", { buffer = buf, callback = function()
     following = vim.api.nvim_win_get_cursor(win)[1] == vim.api.nvim_buf_line_count(buf)
   end })
 
   local watcher
   local function reload()
     local current = signature(path)
-    if current == nil or current == last then
+    if current == nil or current == M.signature then
       return -- Removed (wait for it to come back) or unchanged.
     end
-    last = current
+    M.signature = current
     local view = vim.fn.winsaveview()
     vim.bo[buf].modifiable = true
     vim.cmd("silent edit!")
@@ -1285,9 +1303,17 @@ function M.follow(path)
   watch()
   local timer = vim.uv.new_timer()
   timer:start(1000, 1000, vim.schedule_wrap(function()
-    if signature(path) ~= last then
+    if signature(path) ~= M.signature then
       reload()
       watch()
     end
   end))
+  reload()
+  return { stop = function()
+    watcher:stop()
+    watcher:close()
+    timer:stop()
+    timer:close()
+    vim.api.nvim_del_autocmd(moved)
+  end }
 end

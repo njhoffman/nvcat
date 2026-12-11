@@ -77,6 +77,12 @@ LUA
   PAGER_EXPECT=SYNC_PARSING=nil NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/init.lua session shows "$DOCUMENT" --follow
 }
 
+@test "Alt-t starts and stops following a file; stdin has nothing to follow" {
+  session tail-toggle "$DOCUMENT" --paging=always
+  PAGER_STEPS='[["\u001bt", "tail needs a file, not stdin"], ["q", null]]' STDIN_FILE=$DOCUMENT \
+    session steps - --paging=always
+}
+
 @test "--follow keeps a non-Markdown file's highlighting when it reloads" {
   json=$BATS_TEST_TMPDIR/follow.json
   printf '["KEEP_COLOR", 1]\n' > "$json"
