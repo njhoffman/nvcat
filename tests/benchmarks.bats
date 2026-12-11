@@ -160,6 +160,16 @@ print('ok')"
   [ "$output" = ok ]
 }
 
+@test "benchmarks/run says when Neovim is not the one of the last recorded run" {
+  run with_script run "
+history = [{'nvim': 'NVIM v1'}, {'nvim': 'NVIM v2'}]
+print(m.neovim_change('NVIM v1', history))
+print(m.neovim_change('NVIM v2', history), m.neovim_change('NVIM v2', []))"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = 'Neovim changed since the last recorded run, from NVIM v2 to NVIM v1' ]
+  [ "${lines[1]}" = 'None None' ]
+}
+
 @test "benchmarks/run compares with the average of all runs and the median of recent ones" {
   run with_script run "
 history = [{'sample': 'small', 'mode': 'm', 'median_ms': str(v)} for v in (1000, 1000, 100, 100, 100, 100, 100)]

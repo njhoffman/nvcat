@@ -4,13 +4,14 @@
 #   tests/nvim-versions                      # the default versions below, the default test files
 #   tests/nvim-versions v0.11.7              # one version
 #   tests/nvim-versions -- tests/render.bats # other bats arguments
+#   tests/nvim-versions nightly              # the last nightly build, downloaded anew and not pinned
 #   tests/nvim-versions --list               # the default versions
 #   tests/nvim-versions --install v0.12.6    # download one, print its nvim; runs no tests
 #
 # Each version runs with its nvim first on PATH and as NVCAT_NVIM. Your parsers, queries, theme and
 # render-markdown are used as configured, so a failure can come from them as well as from Neovim: parsers
 # built for a newer Tree-sitter ABI do not load in older Neovim. Downloads are checked against the SHA-256
-# digests pinned here; another version needs NVCAT_NVIM_SHA256=<digest>. Cache:
+# digests pinned here; another version but nightly needs NVCAT_NVIM_SHA256=<digest>. Cache:
 # ${XDG_CACHE_HOME:-~/.cache}/nvcat/nvim/<version>. Prints one summary line per version; exits 1 if any
 # version failed.
 
@@ -44,8 +45,8 @@ while (($#)); do
     --install) install_only=1 ;;
     -h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 0 ;;
     --) shift; bats_args=("$@"); break ;;
-    v[0-9]*) versions+=("$1") ;;
-    *) die "unknown argument: $1 (versions look like v0.11.7; bats arguments go after --)" ;;
+    v[0-9]*|nightly) versions+=("$1") ;;
+    *) die "unknown argument: $1 (versions look like v0.11.7, or nightly; bats arguments go after --)" ;;
   esac
   shift
 done
@@ -66,12 +67,12 @@ command -v curl >/dev/null || die "curl is required"
 # Print the nvim executable of version, downloading and unpacking it on first use.
 install() {
   local version=$1 directory=$CACHE/$1 archive expected actual
-  if [ -x "$directory/bin/nvim" ]; then
+  if [ "$version" != nightly ] && [ -x "$directory/bin/nvim" ]; then
     echo "$directory/bin/nvim"
     return
   fi
   expected=${SHA256[$version/$arch]:-${NVCAT_NVIM_SHA256:-}}
-  [ -n "$expected" ] || die "no pinned digest for $version/$arch; set NVCAT_NVIM_SHA256"
+  [ -n "$expected" ] || [ "$version" = nightly ] || die "no pinned digest for $version/$arch; set NVCAT_NVIM_SHA256"
   mkdir -p "$CACHE"
   archive=$(mktemp "$CACHE/download.XXXXXX")
   trap 'rm -f "$archive"' RETURN
@@ -80,7 +81,7 @@ install() {
     "https://github.com/neovim/neovim/releases/download/$version/nvim-linux-$arch.tar.gz" ||
     die "download of $version failed"
   actual=$(sha256sum "$archive" | cut -d' ' -f1)
-  [ "$actual" = "$expected" ] || die "$version: SHA-256 $actual does not match the pinned $expected"
+  [ -z "$expected" ] || [ "$actual" = "$expected" ] || die "$version: SHA-256 $actual does not match the pinned $expected"
   rm -rf "$directory.partial"
   mkdir -p "$directory.partial"
   tar -xzf "$archive" -C "$directory.partial" --strip-components=1

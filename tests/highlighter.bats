@@ -203,3 +203,56 @@ table() {
     same_output --all "$file"
   done
 }
+
+# What a render of $1 makes Neovim do, counted rather than timed, so that load cannot change it: the document's trees, the
+# visits to them, and the languages loaded. $2: True for complete output.
+work() {
+  python3 - "$ROOT" "$NVIM" "$1" "$2" <<'PY'
+import sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+  renderer = nvcat_cli.Renderer(sys.argv[2], nvcat_cli.find_paths(), temporary, 100, 40, 60)
+  try:
+    renderer.request("nvim_exec_lua", """
+      nvcat_visits, nvcat_languages = 0, {}
+      local tree, query = require("vim.treesitter.languagetree"), vim.treesitter.query
+      local each, get = tree.for_each_tree, query.get
+      tree.for_each_tree = function(self, fn)
+        return each(self, function(...)
+          nvcat_visits = nvcat_visits + 1
+          return fn(...)
+        end)
+      end
+      query.get = function(lang, name)
+        nvcat_languages[lang] = true
+        return get(lang, name)
+      end""", [])
+    renderer.render(sys.argv[3], 100, 40, 1, sys.argv[4] == "True", {"filetype": "markdown", "lang": "markdown"})
+    print(*renderer.request("nvim_exec_lua", """
+      local visits, trees = nvcat_visits, 0
+      vim.treesitter.get_parser(0):for_each_tree(function() trees = trees + 1 end)
+      local languages = vim.tbl_keys(nvcat_languages)
+      table.sort(languages)
+      return { trees, visits, table.concat(languages, ",") }""", []))
+  finally:
+    renderer.close()
+PY
+}
+
+@test "a render visits the document's trees a few times, not once for each line (fails when Neovim gets slower)" {
+  table 600 >"$BATS_TEST_TMPDIR/table.md"
+  for complete in False True; do
+    # 8 to 17 visits per tree on 0.11 to 0.14; without the index, 0.14 takes 88 and 620.
+    read -r trees visits _ <<<"$(work "$BATS_TEST_TMPDIR/table.md" "$complete")"
+    ((trees > 100 && visits > 0 && visits < trees * 30)) || { echo "complete $complete: $visits visits, $trees trees"; return 1; }
+  done
+}
+
+@test "a viewport loads only the languages on its screen" {
+  { printf '```lua\nx = 1\n```\n\n'; printf 'text\n\n%.0s' {1..200}; printf '```c\nint x;\n```\n'; } >"$BATS_TEST_TMPDIR/fences.md"
+  read -r _ _ languages <<<"$(work "$BATS_TEST_TMPDIR/fences.md" False)"
+  [[ ,$languages, == *,lua,* && ,$languages, != *,c,* ]] || { echo "$languages"; return 1; }
+  read -r _ _ languages <<<"$(work "$BATS_TEST_TMPDIR/fences.md" True)"
+  [[ ,$languages, == *,c,* ]] || { echo "$languages"; return 1; }
+}

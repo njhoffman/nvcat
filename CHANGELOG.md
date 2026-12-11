@@ -6,6 +6,18 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-11
+
+### Added
+
+- A nightly run of the tests on Neovim's nightly build, tests that count Neovim's work instead of timing it, and
+  `tests/nvim-versions nightly`. `benchmarks/run` says when Neovim is not the one of the last recorded run.
+
+### Fixed
+
+- On Neovim 0.14, complete output of Markdown no longer rebuilds the index of 0.37.5 for nearly every line. It saves little
+  at 1,000 rows, about 15 ms.
+
 ## [0.38.0] - 2026-12-11
 
 ### Added

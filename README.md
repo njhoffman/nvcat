@@ -433,7 +433,7 @@ after a Neovim upgrade. `just bench-highlighter` runs it.
 ## Tests
 
 CI runs the suite on a clean Ubuntu 24.04 against Neovim 0.11.7 and 0.12.6 (`tests/ci-setup` pins the tools and plugins),
-with only the parsers Neovim bundles.
+with only the parsers Neovim bundles. A nightly run does the same with Neovim's nightly build.
 
 ```sh
 bats tests/

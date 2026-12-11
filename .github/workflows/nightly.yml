@@ -1,0 +1,22 @@
+# The suite on Neovim's last nightly build, apart from CI so that Neovim's changes do not fail nvcat's own.
+name: Neovim nightly
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # Neovim publishes its nightly at about 5:20 UTC.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tests/version.bats compares VERSION with the tags.
+      - run: tests/ci-setup nightly
+      - run: nvim --version
+      - run: bats tests/

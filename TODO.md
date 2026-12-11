@@ -204,13 +204,13 @@ Reviewed: 2026-12-11
   `--paging=always`, nvcat_cli.py 476 against 333. Skip the probe when the source is clearly taller than the screen (non-Markdown:
   more lines than rows; Markdown can hide lines, so use a margin). The probe also vets `--filetype auto`, which must stay.
   Done in 0.37.8: no probe past the screen, or past four screens for Markdown and where Neovim detects the filetype.
-- [ ] **Complete output shows nothing until all of it is ready.** (p2) [feature] (added 2026-12-11) `nvcat-dispatch` previews use `--all`, so an fzf
+- [x] **Complete output shows nothing until all of it is ready.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 10:19) `nvcat-dispatch` previews use `--all`, so an fzf
   preview of large.md waits about 1.4 s where its first screen takes 0.7. Write the first screen when it is drawn, then the rest;
   fzf shows a preview as it arrives. Decide what happens when the rest hits a limit, since bat cannot replace rows already printed.
-  Done for everything but Markdown in 0.38.0 (`Renderer.pages`): screen by screen, so no row limit and no rest to hit it. Left:
-  Markdown. A prototype (2026-12-11) showed large.md's first screen after 0.33 s and all of it after 1.5 (1.1 in one piece), but
-  rows near the page joins differed (render-markdown's virtual lines above a page's first line), and Neovim exited on two
-  table-heavy files (SYNTAX.md, a 600-row table), cause unknown.
+  Done for everything but Markdown in 0.38.0 (`Renderer.pages`): screen by screen, so no row limit and no rest to hit it.
+  Not for Markdown, tried 2026-12-11: the first screen of large.md came 0.15 s sooner and all of it took 2.6 s instead of 1.1; a
+  page renders only its part of a table, so long tables change their column widths; and Neovim 0.14.0-dev-5 crashed in 5 of 6
+  runs on README.md (a failed assertion in its marktree, `itr->x->ptr[itr->i]->parent == itr->x`; 0.11.7 and 0.12.6 in none).
 - [x] **Setting the filetype twice costs about 20 ms.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:11) `:edit` detects the filetype and runs its autocommands, then
   `load()` and `highlight()` in `profile.lua` set it again. Setting it only when it differs: small.md 402 to 380 ms, output the
   same over the corpus; 17 ms of each 50-70 ms worker render. Check filetypes nvcat overrides (helm, htmldjango, i3config).
@@ -229,9 +229,10 @@ Reviewed: 2026-12-11
   271 to 248, same output on both. Use the real top line, and check languages with combined injections.
   Done in 0.37.8: from the top line to a little past the screen. Output identical on 343 files of about 50 languages (1,002
   renders, at the top, the middle and the end).
-- [ ] **CI and the tests do not notice a slower Neovim.** (p2) [test] (added 2026-12-11) CI runs 0.11.7 and 0.12.6 only, and the 0.14 slowdown went six
+- [x] **CI and the tests do not notice a slower Neovim.** (p2) [test] (added 2026-12-11) (done 2026-12-11 10:19) CI runs 0.11.7 and 0.12.6 only, and the 0.14 slowdown went six
   weeks unseen. Add a nightly job that may fail, and a test that counts work instead of time (calls to the highlighter's
   conceal hook, languages loaded for one screen), which load cannot disturb. `benchmarks/run` could say when Neovim changed.
+  Done in 0.38.1. The counts showed the index of 0.37.5 rebuilt 545 times in one complete render; fixed (`parse_ahead`).
 - [ ] **The worker wipes the last document while the next one waits.** (p3) [perf] (added 2026-12-11) `nvcat.reset()` takes 15-18 ms at the start of a
   50-70 ms preview. Run it after replying.
 - [ ] **Neovim is closed before the output is written.** (p3) [perf] (added 2026-12-11) `run()` waits for `qa!` (3-15 ms) before `emit()`. Write first, or
@@ -357,8 +358,8 @@ Reviewed: 2026-12-11
 - [x] (p3) [feature] (done 2026-10-31 14:55) Preserve additional underline attributes and assess terminal hyperlink support.
   Done in 0.21.0: underline styles as `4:2`-`4:5` with `58:2::R:G:B` colors, and OSC 8 links from the
   `url` Neovim attaches to Markdown links (`--hyperlinks auto|always|never`). less 668 passes both through.
-- [ ] (p3) [feature] (added 2026-10-26) Investigate complete-document export beyond one enlarged grid without duplicating or skipping virtual rows.
-  Done outside Markdown in 0.38.0; see "Complete output shows nothing until all of it is ready".
+- [x] (p3) [feature] (added 2026-10-26) (done 2026-12-11 10:19) Investigate complete-document export beyond one enlarged grid without duplicating or skipping virtual rows.
+  Done outside Markdown in 0.38.0, and rejected for it; see "Complete output shows nothing until all of it is ready".
 - [x] (p2) [docs] (done 2026-10-31 14:55) Define memory and parsing limits before claiming streaming or large-file support.
   README "Limits and fallback": no streaming, viewport time and memory by input size. Table-heavy input is
   measured by `benchmarks/highlighter` (a 600-row table, 0.15.0).

@@ -108,6 +108,12 @@ def noise(rows, previous, load_end, max_load):
   return None
 
 
+def neovim_change(nvim, previous):
+  """A note that Neovim is not the one of the last recorded run, so a difference may be its own, or None."""
+  last = next((item["nvim"] for item in reversed(previous) if item.get("nvim")), nvim)
+  return None if last == nvim else f"Neovim changed since the last recorded run, from {last} to {nvim}"
+
+
 def read_history():
   if not HISTORY.exists():
     return []
@@ -215,6 +221,9 @@ def main():
           f"nvim {result['nvim_rss_mib']:4d} MiB", file=sys.stderr, flush=True)
   previous = read_history()
   block = table(rows, previous)
+  change = neovim_change(base["nvim"], previous)
+  if change:
+    print(f"benchmark: {change}", file=sys.stderr)
   if args.dry_run:
     print(block)
     return 0
