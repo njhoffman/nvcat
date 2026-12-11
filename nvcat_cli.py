@@ -666,7 +666,10 @@ class Renderer:
 
 def input_path(argument):
   """The regular file argument names, symbolic links resolved, or PreviewError saying why it cannot be read."""
-  path = argument.expanduser()
+  try:
+    path = argument.expanduser()
+  except RuntimeError:  # ~name of no user here.
+    path = argument
   try:
     resolved = path.resolve(strict=True)
     if not resolved.is_file():
@@ -772,10 +775,13 @@ def hyperlinks(mode, pager, paging, complete=True):
 
 def resolve_pager(value):
   """"nvim" for the built-in pager, otherwise the external pager's argument list."""
-  value = (value or "nvim").strip()
+  value = (value or "").strip() or "nvim"
   if value == "nvim":
     return "nvim"
-  return ["less", "-R"] if value == "less" else shlex.split(value)
+  try:
+    return ["less", "-R"] if value == "less" else shlex.split(value)
+  except ValueError as error:
+    raise PreviewError(f"pager {value!r}: {str(error).lower()}") from None
 
 
 # less shows Private Use Area code points (Nerd Font icons such as render-markdown's heading icons) as

@@ -68,6 +68,16 @@ colors() {
   [[ $stderr == *"$CONFIG"* ]]
 }
 
+@test "values of the wrong type and a file that is not UTF-8 are errors naming the file" {
+  for line in 'plugin_dirs = 3' 'plugin_dirs = ["~", 3]' 'theme = ["a"]' 'theme = "\xff"'; do
+    printf "$line\n" > "$CONFIG"
+    render
+    [ "$status" -eq 1 ]
+    [[ $stderr == "nvcat: $CONFIG: "* ]] || { echo "$line: $stderr"; return 1; }
+    [[ $stderr != *Traceback* ]]
+  done
+}
+
 @test "missing render-markdown is a clear error" {
   NVCAT_RENDER_MARKDOWN=$BATS_TEST_TMPDIR/none render
   [ "$status" -eq 1 ]

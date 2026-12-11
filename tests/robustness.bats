@@ -95,6 +95,11 @@ plain() {
   run "$NVCAT" --paging=never --columns 80 --start-line 99999 "$REFERENCE/syntax.md"
   [ "$status" -eq 1 ]
   [[ $output != *Traceback* ]]
+  run "$NVCAT" --pager 'less "' "$REFERENCE/syntax.md"
+  [ "$status" -eq 1 ]
+  [[ $output == "nvcat: pager"* ]]
+  run "$NVCAT" --pager ' ' --columns 80 --lines 2 "$REFERENCE/syntax.md"
+  [ "$status" -eq 0 ]
   mkdir "$BATS_TEST_TMPDIR/dir.md"
   run "$NVCAT" --paging=never "$BATS_TEST_TMPDIR/dir.md"
   [ "$status" -eq 1 ]

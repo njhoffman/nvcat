@@ -62,7 +62,8 @@ detected() {
   ln -s loop-a loop-b
   mkdir directory.md
   for case in "missing.md:no such file" "broken.md:broken symbolic link to nowhere.md" \
-              "loop-a:too many levels of symbolic links" "directory.md:not a regular file"; do
+              "loop-a:too many levels of symbolic links" "directory.md:not a regular file" \
+              "~nosuchuser/x:no such file"; do
     run "$NVCAT" --paging=never --columns 60 "${case%%:*}"
     [ "$status" -eq 1 ]
     [ "$output" = "nvcat: ${case%%:*}: ${case#*:}" ] || { echo "$output"; return 1; }

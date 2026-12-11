@@ -104,8 +104,8 @@ def load(path=None):
   if path.is_file():
     import tomllib  # Only with a config file: about 4 ms of every start otherwise.
     try:
-      parsed = tomllib.loads(path.read_text())
-    except tomllib.TOMLDecodeError as error:
+      parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as error:
       raise ConfigError(f"{path}: {error}") from error
     unknown = sorted(set(parsed) - set(KEYS))
     if unknown:
@@ -121,6 +121,9 @@ def load(path=None):
     value = values.get(key)
     if value in (None, ""):
       settings[key] = None
+    elif kind in ("path", "paths") and not all(
+        isinstance(item, (str, Path)) for item in (value if kind == "paths" and isinstance(value, list) else [value])):
+      raise ConfigError(f"{sources[key]}: {key} must be a path" + (" or a list of them" if kind == "paths" else ""))
     elif kind == "paths":
       if isinstance(value, (str, Path)):
         value = [value]
