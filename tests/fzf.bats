@@ -93,7 +93,7 @@ setup_names() {
   preview=$(grep -A1 -x -- --preview "$BATS_TEST_TMPDIR/args" | tail -1)
   grep -qx 'resize:refresh-preview' "$BATS_TEST_TMPDIR/args"
   cd "$BATS_TEST_TMPDIR/tree"
-  for name in '--print' '-a b.md' "it's.md" 'plain.py'; do
+  for name in '--print' '-a b.md' "it's.md" 'plain.css'; do
     printf '# x\n' > "./$name"
     printf -v quoted %q "$name"
     run env NVCAT="$stubs/nvcat" BAT="$stubs/bat" bash -c "${preview//\{\}/$quoted}"

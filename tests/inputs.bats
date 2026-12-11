@@ -224,6 +224,12 @@ print(len(filetypes.accepted() - {"markdown"} | {"markdown"}))' "$ROOT")
   printf '# vim: ft=python\n' >"$BATS_TEST_TMPDIR/modeline.unknown"
   run detected --filetype any "$BATS_TEST_TMPDIR/modeline.unknown"
   [[ $output == "python "* ]]
+  # types bat colors better
+  for name in a.csv a.tsv a.jsx .gitignore .gitconfig; do
+    printf 'x\n' >"$BATS_TEST_TMPDIR/$name"
+    run "$NVCAT" --all --filetype any --fallback=none "$BATS_TEST_TMPDIR/$name"
+    [ "$status" -eq 1 ] || { echo "$name: rendered"; return 1; }
+  done
   printf 'hello\n' >"$BATS_TEST_TMPDIR/a.unknown"
   run --separate-stderr "$NVCAT" --paging=never --columns 60 --all --filetype any --color=never "$BATS_TEST_TMPDIR/a.unknown"
   [ "$status" -eq 0 ]

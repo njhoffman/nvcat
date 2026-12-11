@@ -87,7 +87,7 @@ THEME
 }
 
 @test "files outside the table use Neovim detection" {
-  run "$NVCAT" --columns 80 --all -- "$FIXTURES/bat/script.py"
+  run "$NVCAT" --columns 80 --all -- "$FIXTURES/bat/style.css"
   [ "$status" -eq 0 ]
   [ "$(colors "$output")" -ge 3 ]
 }

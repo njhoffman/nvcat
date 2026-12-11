@@ -58,6 +58,36 @@ Filetypes with an installed Tree-sitter highlights query use it; the rest use Ne
 | `cue` | `*.cue` | Tree-sitter `cue` |  |
 | `dhall` | `*.dhall` | Tree-sitter `dhall` |  |
 | `handlebars` | `*.hbs`, `*.handlebars` | Tree-sitter `glimmer` |  |
+| `diff` | `*.diff`, `*.patch` | Tree-sitter `diff` | preferred over bat |
+| `dockerfile` | `*.dockerfile`, `Dockerfile`, `Dockerfile.*`, `Containerfile`, `Containerfile.*` | Tree-sitter `dockerfile` | preferred over bat |
+| `yaml` | `*.yaml`, `*.yml` | Tree-sitter `yaml` | preferred over bat |
+| `asciidoc` | `*.adoc`, `*.asciidoc` | regex syntax | preferred over bat |
+| `rst` | `*.rst` | Tree-sitter `rst` | preferred over bat |
+| `lua` | `*.lua` | Tree-sitter `lua` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `vim` | `*.vim`, `.vimrc`, `vimrc`, `.gvimrc`, `.exrc` | Tree-sitter `vim` | preferred over bat |
+| `go` | `*.go` | Tree-sitter `go` | preferred over bat |
+| `rust` | `*.rs` | Tree-sitter `rust` | preferred over bat |
+| `python` | `*.py`, `*.pyi`, `*.pyw` | Tree-sitter `python` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `java` | `*.java` | Tree-sitter `java` | preferred over bat |
+| `kotlin` | `*.kt`, `*.kts` | Tree-sitter `kotlin` | preferred over bat |
+| `nix` | `*.nix` | Tree-sitter `nix` | preferred over bat |
+| `zig` | `*.zig`, `*.zon` | Tree-sitter `zig` | preferred over bat |
+| `haskell` | `*.hs` | Tree-sitter `haskell` | preferred over bat |
+| `vue` | `*.vue` | Tree-sitter `vue` | preferred over bat |
+| `sh` | `*.sh`, `*.bash`, `.bashrc`, `.bash_profile`, `.bash_aliases`, `.bash_logout`, `.profile`, `PKGBUILD` | Tree-sitter `bash` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `zsh` | `*.zsh`, `.zshrc`, `.zshenv`, `.zprofile`, `.zlogin`, `.zlogout` | Tree-sitter `zsh` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `fish` | `*.fish` | Tree-sitter `fish` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `javascript` | `*.js`, `*.mjs`, `*.cjs` | Tree-sitter `javascript` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `typescript` | `*.ts`, `*.mts`, `*.cts` | Tree-sitter `typescript` | preferred over bat |
+| `cpp` | `*.cpp`, `*.cc`, `*.cxx`, `*.hpp`, `*.hh`, `*.hxx` | Tree-sitter `cpp` | preferred over bat |
+| `c` | `*.c`, `*.h` | Tree-sitter `c` | preferred over bat |
+| `scss` | `*.scss` | Tree-sitter `scss` | preferred over bat |
+| `sql` | `*.sql` | Tree-sitter `sql` | preferred over bat |
+| `cmake` | `*.cmake`, `CMakeLists.txt` | Tree-sitter `cmake` | preferred over bat |
+| `graphql` | `*.graphql`, `*.gql` | Tree-sitter `graphql` | preferred over bat |
+| `php` | `*.php` | Tree-sitter `php` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `ruby` | `*.rb`, `*.gemspec`, `*.rake`, `Gemfile`, `Rakefile` | Tree-sitter `ruby` | preferred over bat; also scripts without an extension, by their `#!` line |
+| `html` | `*.html`, `*.htm` | Tree-sitter `html` | preferred over bat |
 | `conf` | `*.conf`, `*.ctags`, `.chktexrc`, `.ripgreprc`, `ripgreprc`, `.x11vncrc`, `auto.master`, `texdoc.cnf` | regex syntax | checked last; names bat claims (`nginx.conf`, `paru.conf`, ...) go to bat |
 
 ### Generated regex-syntax filetypes

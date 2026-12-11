@@ -159,6 +159,31 @@ def modeline_functions():
   ]
 
 
+def shebang_function():
+  """Bash for filetypes.shebang(), for a path no name or glob matched."""
+  by_filetype = {}
+  for interpreter, filetype in filetypes.SHEBANGS.items():
+    by_filetype.setdefault(filetype, []).append(interpreter)
+  return [
+    "# The filetype of $1's #! line, when its name has no extension; returns 0 with REPLY set.",
+    f"shebang_line={shlex.quote(filetypes.SHEBANG)}",
+    "shebang() {",
+    "  local line program",
+    "  REPLY=",
+    "  [[ ${1##*/} == *.* ]] && return 1",
+    f"  IFS= read -r -n {filetypes.SHEBANG_BYTES} line < \"$1\" 2>/dev/null || [[ -n $line ]] || return 1",
+    "  [[ $line =~ $shebang_line ]] || return 1",
+    "  program=${BASH_REMATCH[4]}",
+    "  while [[ $program == *[0-9.] ]]; do program=${program%?}; done",
+    "  case $program in",
+    *[f"    {' | '.join(names)}) REPLY={filetype} ;;" for filetype, names in by_filetype.items()],
+    "    *) return 1 ;;",
+    "  esac",
+    "}",
+    "",
+  ]
+
+
 def accepted_functions(accepted):
   names = " | ".join(sorted(accepted))
   return [
@@ -291,7 +316,10 @@ def generate(first, rest, version, patterns, strips=True):
     "  return 1",
     "}",
     "",
+    *shebang_function(),
     "detect_more \"$path\" && route \"$REPLY\"",
+    "shopt -u nocasematch",
+    "shebang \"$path\" && route \"$REPLY\"",
     "route ''",
   ]
   return "\n".join(out) + "\n", claimed

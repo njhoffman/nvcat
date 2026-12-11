@@ -136,10 +136,10 @@ Reviewed: 2026-11-03
 
 ## Performance
 
-- [ ] **A 600-row Markdown table times out again.** (p2) [bug] (added 2026-12-11) `tests/render.bats` "a viewport of a
-  600-row table renders" fails with Neovim `v0.14.0-dev-5+ga130e44f5a`: no answer within 3 s (`frames: info` takes it
-  all), so bat shows the file. `cat` waits out the 8 s default first. 0.35.1 fails too; check whether the Neovim
-  upgrade brought `conceal_lines` or the injection cost back (`highlight_index` is not applied on this build).
+- [ ] **One screen of a 600-row Markdown table takes 5 s.** (p2) [bug] (added 2026-12-11) `tests/render.bats` "a
+  viewport of a 600-row table renders" (`--timeout 3`) fails with Neovim `v0.14.0-dev-5+ga130e44f5a`; `--lines 24`
+  took 5.3 s, the complete output (`--all`) 1.8 s. 0.35.1 does the same; check whether the Neovim upgrade brought
+  `conceal_lines` or the injection cost back (`highlight_index` is not applied on this build).
 
 - [ ] **"routing is fast" tests fail on a busy machine** (p3) [test] (added 2026-11-27)
   `routing is fast` (`fastest -lt 20` ms) and `routing a file nvcat does not handle stays fast`

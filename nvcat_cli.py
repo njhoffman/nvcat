@@ -677,13 +677,13 @@ def input_path(argument):
 def resolve_filetype(name, path):
   """Return {"filetype", "lang"} for Neovim, or None to let Neovim detect the filetype, or for --filetype auto
   {"accept": filetypes, "name"}: Neovim detects, and any other result goes to bat. --filetype any accepts every
-  filetype nvcat's Neovim can highlight, after the same modeline and name matches as with no --filetype.
+  filetype nvcat's Neovim can highlight, less filetypes.BAT_BETTER, after the same modeline and name matches as with no --filetype.
 
   A symbolic link is matched by its own name first, then by its target's."""
   if name == filetypes.AUTO:
     return {"accept": sorted(filetypes.accepted()), "name": name}
   if name == filetypes.ANY:
-    return resolve_filetype(None, path) or {"accept": sorted(filetypes.highlighted()), "name": name}
+    return resolve_filetype(None, path) or {"accept": sorted(filetypes.highlighted() - filetypes.BAT_BETTER), "name": name}
   if name:
     entry = filetypes.find(name) or {"filetype": name}
   elif path is None:
@@ -954,7 +954,7 @@ def main():
   parser.add_argument("--filetype", help="Neovim filetype; defaults to the filetypes.json match, then Neovim "
                       "detection, then markdown (stdin: a modeline, then markdown). auto: Neovim detects, and a filetype "
                       "outside nvcat's tables goes to bat (as for --fallback). any: as without it, and a file "
-                      "Neovim has no highlighting for goes to bat")
+                      "Neovim has no highlighting for, or poorer than bat's (CSV, JSX, ...), goes to bat")
   parser.add_argument("--columns", type=positive, help="Output width; defaults to fzf or terminal width")
   mode = parser.add_mutually_exclusive_group()
   mode.add_argument("--lines", type=positive, help="Emit one viewport with this many rows")

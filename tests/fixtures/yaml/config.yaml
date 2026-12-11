@@ -1,0 +1,6 @@
+on: push
+jobs:
+  a:
+    steps:
+      - run: |
+          for f in *; do echo "$f"; done

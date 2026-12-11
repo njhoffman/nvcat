@@ -11,6 +11,16 @@ TABLE = Path(__file__).resolve().parent / "filetypes.json"
 GENERATED = Path(__file__).resolve().parent / "filetypes.regex.json"
 CLAIMS = Path(__file__).resolve().parent / "filetypes.bat.json"
 AUTO = "auto"  # The filetype of generated entries that Neovim detects by content (see gen-filetypes).
+# The scripts nvcat renders by their #! line: files without an extension that no name or glob matches. Interpreter
+# (a version's digits and dots cut off) to the table's filetype.
+SHEBANGS = {"bash": "sh", "dash": "sh", "ksh": "sh", "sh": "sh", "zsh": "zsh", "fish": "fish", "python": "python",
+            "ruby": "ruby", "php": "php", "lua": "lua", "luajit": "lua", "node": "javascript", "bun": "javascript"}
+# The interpreter is the last word of "#!/path/PROGRAM", or the first word after env that is no option or assignment.
+# nvcat-dispatch matches the same with bash's =~.
+SHEBANG = r"^#![[:space:]]*[^[:space:]]*/(env[[:space:]]+((-[^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)[[:space:]]+)*)?([^[:space:]/]+)"
+SHEBANG_BYTES = 256
+# Filetypes Neovim highlights less well than bat does: --filetype any leaves them to bat.
+BAT_BETTER = {"csv", "tsv", "javascriptreact", "gitignore", "gitconfig"}
 ANY = "any"  # --filetype any: whatever nvcat's Neovim can highlight, the rest to bat.
 HEAD_LINES = 40
 MODELINE_BYTES = 4096  # Of the first and the last line read for a modeline.
@@ -98,6 +108,10 @@ def _index(entries):
   return suffixes, others
 
 
+def _posix_class(pattern):
+  return pattern.replace("[:space:]", r"\s")
+
+
 def _posix(pattern):
   return pattern.replace("[[:space:]]", r"\s")
 
@@ -173,7 +187,7 @@ def detect(path, entries=None):
     if detect(path, claims()):
       return None
     curated = [entry for entry in load() if not entry.get("last")]
-    return detect(path, curated) or detect(path, ordered())
+    return detect(path, curated) or detect(path, ordered()) or shebang(path)
   key = ("index", id(entries))
   if key not in _cache or _cache[key][0] is not entries:
     _cache[key] = (entries, _index(entries))
@@ -191,6 +205,19 @@ def detect(path, entries=None):
     if requirement_met(entries[index], path):
       return entries[index]
   return None
+
+
+def shebang(path):
+  """The entry for the #! line of a file without an extension, or None."""
+  if "." in os.path.basename(os.fspath(path)):
+    return None
+  try:
+    with open(path, "rb") as handle:
+      line = handle.readline(SHEBANG_BYTES).decode("utf-8", "replace")
+  except OSError:
+    return None
+  found = re.match(_posix_class(SHEBANG), line)
+  return find(SHEBANGS.get(found[4].rstrip("0123456789."), "")) if found else None
 
 
 def claims():

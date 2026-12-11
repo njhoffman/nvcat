@@ -103,13 +103,14 @@ Vim's regex syntax (as `--syntax regex` would), since that is what Neovim shows;
 two lines. Otherwise the file's name is matched against [filetypes.json](filetypes.json), then the generated
 [filetypes.regex.json](filetypes.regex.json) (Neovim's regex-syntax filetypes that bat has no syntax for),
 then the `last` entries of filetypes.json (case-insensitively, so `README.MD` is Markdown); then Neovim's own
-detection is used, then Markdown. Names bat claims ([filetypes.bat.json](filetypes.bat.json), such as
+detection is used, then Markdown. Last, a file without an extension that nothing matched goes by its `#!` line. Names bat claims ([filetypes.bat.json](filetypes.bat.json), such as
 `go.sum`) skip the tables and go straight to Neovim's detection. Some generated globs (`*.w`, `*.bas`,
 `.cshrc`, ...) are ones Neovim assigns by content; nvcat renders whatever Neovim picks for them, and
 `--filetype auto` (used by `nvcat-dispatch`) renders the file only when Neovim's choice is one of nvcat's
 filetypes and hands it to bat otherwise, without a notice. `--filetype any` chooses as `nvcat FILE` does, but hands a file whose
 filetype Neovim cannot highlight (no syntax file and no Tree-sitter parser with a highlights query), or does not
-know, to bat instead of showing it as Markdown; with `--fallback=none` it exits 1, so a caller can run its own bat. Input with a NUL byte in its first 8 KiB is binary and goes to the bat
+know, to bat instead of showing it as Markdown, and the few types bat colors better (CSV, TSV, JSX, `.gitignore`, git
+config); with `--fallback=none` it exits 1, so a caller can run its own bat. Input with a NUL byte in its first 8 KiB is binary and goes to the bat
 fallback. A symbolic link is matched by
 its own name first and by its target's name when its own matches nothing. stdin is Markdown unless
 `--filetype` or a modeline in its first or last line says otherwise.

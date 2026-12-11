@@ -6,6 +6,19 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-11
+
+### Added
+
+- `nvcat-dispatch` sends nvcat the languages it highlights better than bat: diffs, Dockerfiles, YAML, AsciiDoc,
+  reStructuredText, HTML, Vue, SCSS, Lua, Vim, Go, Rust, Python, Java, Kotlin, Nix, Zig, Haskell, shell, JavaScript,
+  TypeScript, C, C++, SQL, CMake, GraphQL, PHP and Ruby.
+- Scripts without an extension go by their `#!` line.
+
+### Changed
+
+- `--filetype any` leaves CSV, TSV, JSX, `.gitignore` and git config to bat, which colors them better.
+
 ## [0.36.0] - 2026-12-11
 
 ### Added

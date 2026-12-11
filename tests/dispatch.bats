@@ -160,12 +160,12 @@ print(" ".join(e["filetype"] for e in filetypes.load()))' "$ROOT")
 
 @test "helm needs Chart.yaml above templates/" {
   route "$FIXTURES/helm/nochart/templates/plain.yaml"
-  [ "$status" -eq 1 ]
+  [ "$output" = yaml ]
 }
 
-@test "html without Django tags goes to bat" {
+@test "html without Django tags is plain html" {
   route "$FIXTURES/htmldjango/plain.html"
-  [ "$status" -eq 1 ]
+  [ "$output" = html ]
 }
 
 @test "names bat claims go to bat even when a glob matches" {
@@ -180,9 +180,32 @@ print(" ".join(e["filetype"] for e in filetypes.load()))' "$ROOT")
   [ "$output" = markdown ]
 }
 
-@test "languages bat has go to bat" {
-  route "$FIXTURES/bat/script.py"
-  [ "$status" -eq 1 ]
+@test "languages bat has, and nvcat highlights no better, go to bat" {
+  for name in page.css data.csv app.jsx app.tsx Makefile notes.txt config.toml; do
+    printf 'x\n' >"$BATS_TEST_TMPDIR/$name"
+    route "$BATS_TEST_TMPDIR/$name"
+    [ "$status" -eq 1 ] || { echo "$name: $output"; return 1; }
+  done
+}
+
+# The filetype of a file named $1 whose only line is $2, which nvcat-dispatch and filetypes.py must agree on.
+shebang_route() {
+  printf '%s\n' "$2" >"$BATS_TEST_TMPDIR/$1"
+  modeline_route "$1" "$3"
+}
+
+@test "a script without an extension goes by its #! line" {
+  shebang_route a1 '#!/bin/sh' sh
+  shebang_route a2 '#! /usr/bin/env bash' sh
+  shebang_route a3 '#!/usr/bin/env -S LC_ALL=C python3 -I' python
+  shebang_route a4 '#!/usr/bin/python3.12' python
+  shebang_route a5 '#!/usr/bin/zsh -f' zsh
+  shebang_route a6 '#!/usr/bin/env node' javascript
+  shebang_route a7 '#!/usr/bin/awk -f' ''
+  shebang_route a8 '#!/usr/bin/env' ''
+  shebang_route a9 'echo #!/bin/sh' ''
+  shebang_route a10 '#!/opt/notbash' ''
+  shebang_route script.unknown '#!/bin/sh' ''  # a name with an extension goes by that
 }
 
 @test "missing files and directories go to bat" {
@@ -223,8 +246,8 @@ print(" ".join(e["filetype"] for e in filetypes.load()))' "$ROOT")
 }
 
 @test "other files go to bat" {
-  NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat run "$DISPATCH" "$FIXTURES/bat/script.py"
-  [[ $output == "bat --color=always "*"--paging=never -- $FIXTURES/bat/script.py" ]]
+  NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat run "$DISPATCH" "$FIXTURES/bat/style.css"
+  [[ $output == "bat --color=always "*"--paging=never -- $FIXTURES/bat/style.css" ]]
 }
 
 @test "nvcat failure falls back to bat and hides nvcat stderr" {
@@ -278,16 +301,16 @@ entry = filetypes.detect(sys.argv[2]); print(entry["filetype"] if entry else "")
 }
 
 @test "the bat branch picks its color from NVCAT_COLOR, then NO_COLOR, then always" {
-  run env -u NO_COLOR -u NVCAT_COLOR NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/script.py"
+  run env -u NO_COLOR -u NVCAT_COLOR NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/style.css"
   [[ $output == "bat --color=always "* ]]
-  run env -u NVCAT_COLOR NO_COLOR=1 NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/script.py"
+  run env -u NVCAT_COLOR NO_COLOR=1 NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/style.css"
   [[ $output == "bat --color=never --decorations=always --style=plain "* ]]
-  run env NO_COLOR=1 NVCAT_COLOR=always NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/script.py"
+  run env NO_COLOR=1 NVCAT_COLOR=always NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/style.css"
   [[ $output == "bat --color=always "* ]]
-  run env -u NO_COLOR NVCAT_COLOR=auto NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/script.py"
+  run env -u NO_COLOR NVCAT_COLOR=auto NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- "$FIXTURES/bat/style.css"
   [[ $output == "bat --color=never "* ]]  # Piped, and outside fzf.
   run env -u NO_COLOR NVCAT_COLOR=auto FZF_PREVIEW_LINES=9 NVCAT=$STUBS/nvcat-ok BAT=$STUBS/bat "$DISPATCH" -- \
-    "$FIXTURES/bat/script.py"
+    "$FIXTURES/bat/style.css"
   [[ $output == "bat --color=always "* ]]
 }
 
@@ -390,7 +413,7 @@ sys.exit(1 if bad else 0)' "$ROOT"
 }
 
 @test "routing a file nvcat does not handle stays fast" {
-  fastest=$(fastest_route_ms "$FIXTURES/bat/script.py")
+  fastest=$(fastest_route_ms "$FIXTURES/bat/style.css")
   echo "fastest ${fastest}ms"
   [ "$fastest" -lt 30 ]
 }
@@ -489,10 +512,10 @@ e = filetypes.detect(sys.argv[2]); print(e["filetype"] if e else "")' "$ROOT" "$
 @test "a modeline naming a language bat would render still goes to nvcat" {
   modeline_file fzfrc '--cycle\n--ansi\n\n# vim:syn=bash:ft=\n'  # an empty ft= leaves syn=
   modeline_route fzfrc bash
-  modeline_file s.sh '# vim: ft=zsh\necho\n'  # bat claims *.sh; Neovim highlights zsh
-  modeline_route s.sh zsh
+  modeline_file s.css '# vim: ft=perl\n1;\n'  # bat claims *.css; Neovim highlights perl
+  modeline_route s.css perl
   python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import filetypes
-assert "zsh" not in filetypes.accepted() and "zsh" in filetypes.highlighted()' "$ROOT"
+assert "perl" not in filetypes.accepted() and "perl" in filetypes.highlighted()' "$ROOT"
 }
 
 @test "a modeline naming a filetype Neovim cannot highlight is ignored" {

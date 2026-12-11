@@ -68,20 +68,20 @@ break_query() {  # lang [name]
   run "$NVCAT" --check
   [ "$status" -eq 0 ]
   [[ $output == *'tree-sitter queries:'*'compiled '*' languages'* ]]
-  break_query lua
+  break_query query
   break_query markdown
   NVCAT_PARSER_DIR=$BROKEN run "$NVCAT" --check
   [ "$status" -eq 0 ]
   [[ $output == *'warning: markdown highlights query failed'* ]]
-  [[ $output != *'lua highlights'* ]]
+  [[ $output != *'query highlights'* ]]
 }
 
 @test "--check --all also compiles the queries of parsers outside the table" {
-  break_query lua
+  break_query query
   NVCAT_PARSER_DIR=$BROKEN run timeout 300 "$NVCAT" --check --all
   [ "$status" -eq 0 ]
   [[ $output == *'checked installed parsers'* ]]
-  [[ $output == *'warning: lua highlights query failed'* ]]
+  [[ $output == *'warning: query highlights query failed'* ]]
 }
 
 @test "a missing Neovim executable is named" {
