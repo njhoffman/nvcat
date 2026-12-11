@@ -993,13 +993,21 @@ def require_nvim_version(executable):
     raise PreviewError(f"Neovim {'.'.join(map(str, MIN_NVIM))} or later is required, found {found[0][6:]}")
 
 
-def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True):
+# Exit statuses of the nvim pager: Ctrl-o (print the document instead) and Ctrl-e (edit the file).
+PAGER_PRINT, PAGER_EDIT = 100, 101
+REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the view Ctrl-e leaves.
+
+
+def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True, view=None):
   """Open the document in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
-  file: whether path is the user's file, which Alt-t can follow, and not stdin's copy."""
+  file: whether path is the user's file, which Alt-t can follow, and not stdin's copy. view: where to open
+  ({line, top, wrap, tail}), as Ctrl-e left it. When the pager exits for Ctrl-e, its view goes to REPORT."""
   require_nvim_version(executable)
   env = isolated_environment(temporary)
+  view_file = Path(temporary) / "view.json"
   env["NVCAT_SESSION"] = json.dumps({"paths": paths, "path": str(path), "filetype": filetype,
-                                     "syntax": syntax, "follow": follow, "file": file})
+                                     "syntax": syntax, "follow": follow, "file": file, "view": view,
+                                     "edit": str(view_file) if file and REPORT is not None else None})
   command = nvim_command(executable, "-c", "lua nvcat.pager(vim.json.decode(vim.env.NVCAT_SESSION))")
   # Keys come from the terminal even when the document came from stdin.
   keyboard = None if sys.stdin.isatty() else open("/dev/tty", "rb")
@@ -1009,7 +1017,11 @@ def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False
   try:
     process = subprocess.Popen(command, cwd=temporary, env=env, stdin=keyboard)
     register_child(process.pid)
-    return process.wait()
+    status = process.wait()
+    if status == PAGER_EDIT and REPORT is not None:
+      with open(REPORT, "wb") as report:
+        report.write(view_file.read_bytes())
+    return status
   finally:
     signal.signal(signal.SIGINT, previous)
     if process and process.poll() is None:  # Cancelled (SIGTERM/SIGHUP) while the pager was open.
@@ -1187,6 +1199,52 @@ def each_file(args):
   return status
 
 
+def edit_loop(args, settings, path):
+  """Page path in a child process; when its pager exits for Ctrl-e, open the file in the editor at the pager's line,
+  then page it again where it was. The editor must be able to save, and a process gives up writing outside its
+  run's directory for good (restrict_writes), so this one stays outside. Returns the exit status; in a child, None."""
+  global REPORT
+  editor = shlex.split(settings["editor"] or "") or [settings["nvim"]]
+  while True:
+    read_end, write_end = os.pipe()
+    child = os.fork()
+    if child == 0:
+      os.close(read_end)
+      REPORT = write_end
+      return None
+    os.close(write_end)
+    try:
+      with open(read_end, "rb") as report:
+        view = report.read()  # End of file when the child exits.
+      code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+      child = None
+    except (KeyboardInterrupt, Cancelled):
+      with contextlib.suppress(OSError):
+        os.kill(child, signal.SIGTERM)
+        os.waitpid(child, 0)  # It stops its Neovim first.
+      raise
+    if code != PAGER_EDIT or not view:
+      args.timings = None  # The child reported them.
+      return code
+    view = json.loads(view)
+    run_editor([*editor, f"+{view['line']}", "--", str(path)])
+    args.view, args.paging, args.follow = view, "always", view["tail"]
+
+
+def run_editor(command):
+  """Run the editor on this terminal; keys come from it even when nvcat's stdin does not."""
+  keyboard = None if sys.stdin.isatty() else open("/dev/tty", "rb")
+  previous = signal.signal(signal.SIGINT, signal.SIG_IGN)  # The editor has the terminal in raw mode.
+  try:
+    subprocess.run(command, stdin=keyboard, check=False)
+  except FileNotFoundError as error:
+    raise PreviewError(f"editor not found: {command[0]} (editor setting)") from error
+  finally:
+    signal.signal(signal.SIGINT, previous)
+    if keyboard:
+      keyboard.close()
+
+
 def output_closed():
   """Whether nothing reads the output any more, as when head has exited: writing would find out only after a render."""
   poll = select.poll()
@@ -1333,9 +1391,16 @@ def run(args, timings):
     pager = resolve_pager("less")  # Neovim's own screen would be in color.
   paths = find_paths(settings)
   start = timings.since("config", start)
+  pipe = is_pipe(args.file)
+  stdin = pipe or str(args.file) == "-"
+  # The nvim pager's Ctrl-e edits a file: this process stays able to start the editor, and a child pages.
+  if (pager == "nvim" and not stdin and sys.stdout.isatty() and REPORT is None
+      and (args.follow or wants_pager(args.paging, all_rows))):
+    status = edit_loop(args, settings, args.file)
+    if status is not None:
+      return status
+  view = getattr(args, "view", None)
   with run_directory() as temporary:
-    pipe = is_pipe(args.file)
-    stdin = pipe or str(args.file) == "-"
     if stdin:
       path = Path(temporary) / "stdin"
       with open(path, "wb") as handle, open(args.file, "rb") if pipe else contextlib.nullcontext(sys.stdin.buffer) as source:
@@ -1368,8 +1433,11 @@ def run(args, timings):
       restrict_writes(temporary)
       timings.facts["pager"] = "nvim (not timed)"
       # A followed file is shown whatever Neovim detects: there is no bat to hand it to once the pager runs.
-      return page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
-                       follow=True)
+      status = page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
+                         follow=True, view=view)
+      if status != PAGER_PRINT:
+        return status
+      args.follow, args.paging = False, "never"  # Ctrl-o: print the document, as --cat does.
     size = path.stat().st_size
     if size > MAX_BYTES:
       error = TooLarge(f"input is {size / 1048576:.1f} MiB, over the {MAX_BYTES // 1048576} MiB limit")
@@ -1406,8 +1474,11 @@ def run(args, timings):
           return 0
       timings.facts["pager"] = "nvim (not timed)"
       # The probe accepted Neovim's filetype, and the pager's own detection reaches the same one.
-      return page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
-                       file=not stdin)
+      status = page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
+                         file=not stdin, view=view)
+      if status != PAGER_PRINT:
+        return status
+      args.paging = "never"  # Ctrl-o: print the document, as --cat does.
     if all_rows:
       height = complete_height(path, height, filetype)
     restrict_writes(temporary)

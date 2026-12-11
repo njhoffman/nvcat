@@ -182,7 +182,9 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   the text. There is no 1,000-row limit and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
   never revealed. Keys added on top of Neovim's: `q`, `Ctrl-d` and `Alt-Shift-{` quit, `space`/`f` and `b` page down/up, `u`
   scrolls half a page up, `Esc` clears search highlights and `Alt-w` turns wrapping off and on. Keys that would edit
-  the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
+  the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. `Ctrl-o` quits and prints the document, as `--cat`
+  would. `Ctrl-e` opens the file in your editor at the cursor's line (the `editor` config key, by default the `nvim`
+  one), and when the editor quits the pager shows the saved file where it was; a document from stdin cannot be edited. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
   smooth scrolling or keys of your own (see [examples/pager-init.lua](examples/pager-init.lua)). `--columns` does not apply: the pager uses the terminal's width. In auto mode,
   nvcat first renders one screen to measure the document, so a short document is printed instead of
   opening the pager. When stdout is not a terminal, `--paging=always` prints.

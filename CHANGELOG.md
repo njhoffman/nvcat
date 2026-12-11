@@ -10,6 +10,9 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 - `-t`/`--tail` are aliases of `-f`/`--follow`.
 - `Alt-t` in the nvim pager starts and stops following the file, as `--follow` does.
+- `Ctrl-e` in the nvim pager opens the file in your editor (the new `editor` config key, by default Neovim) at the
+  cursor's line, and then pages the saved file where it was. `Ctrl-o` quits the pager and prints the document, as
+  `--cat` would.
 - In the nvim pager, `Ctrl-d` and `Alt-Shift-{` quit, `Esc` clears search highlights and `Alt-w` turns wrapping off and on.
 
 ### Changed

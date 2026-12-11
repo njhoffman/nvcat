@@ -182,10 +182,10 @@ Reviewed: 2026-12-11
 - [x] **Alt-w toggles word wrap in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
 - [x] **Editing keys do nothing in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07) `i`, `a`, `o`, `x` and the other keys that
   would edit map to `<Nop>`, so no "Cannot make changes" message. `d` too (decided 2026-12-11).
-- [~] **Ctrl-e opens the file in the user's own Neovim for editing.** (p2) [feature] (added 2026-12-11) Not for stdin.
+- [x] **Ctrl-e opens the file in the user's own Neovim for editing.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:15) Not for stdin.
   Decided 2026-12-11: at the current line, and the pager comes back on the saved file when it quits.
-- [~] **Ctrl-d and Alt-Shift-{ quit the pager; Ctrl-o quits and prints the document, as `--cat` would.** (p2)
-  [feature] (added 2026-12-11) Ctrl-d is half a page down today (less's and Vim's key).
+- [x] **Ctrl-d and Alt-Shift-{ quit the pager; Ctrl-o quits and prints the document, as `--cat` would.** (p2)
+  [feature] (added 2026-12-11) (done 2026-12-11 16:15) Ctrl-d is half a page down today (less's and Vim's key).
 - [x] **Escape clears search highlights.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
 - [ ] **Yanked text pulses, like tiny-glimmer.nvim.** (p3) [feature] (added 2026-12-11)
 - [ ] **`--scrollbar`: a scrollbar in the pager.** (p2) [feature] (added 2026-12-11) Styled after the user's satellite.nvim

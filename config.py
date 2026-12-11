@@ -29,6 +29,8 @@ KEYS = {
   "link_schemes": ("words", "URL schemes that become hyperlinks, a list or separated by spaces or commas, or all"),
   "color": ("string", "Color in the output: auto, always or never (unset: NO_COLOR, then always)"),
   "pace": ("string", "Print to a terminal at a readable pace: on, off, or visible characters per second"),
+  "editor": ("string", "Editor that Ctrl-e in the nvim pager opens, a command line given +LINE and the file "
+                       "(default: the nvim setting)"),
 }
 OPTIONAL = {"icons", "parser_dir", "lua_path", "theme", "colorscheme", "markdown_options", "pager_init"}
 

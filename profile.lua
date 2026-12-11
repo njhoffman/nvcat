@@ -1231,6 +1231,25 @@ function M.pager(session)
     end) })
   end
   M.signature = signature(session.path)
+  local view = session.view
+  if view and view ~= vim.NIL then -- Back from Ctrl-e's editor: where the pager was.
+    vim.wo.wrap = view.wrap
+    vim.fn.winrestview({ lnum = math.min(view.line, vim.api.nvim_buf_line_count(0)), topline = view.top })
+  end
+  -- Ctrl-o: quit, and nvcat prints the document as --cat does.
+  map("<C-o>", "<Cmd>cquit 100<CR>")
+  -- Ctrl-e: quit, and nvcat opens the file in the editor, then pages it again at this view.
+  map("<C-e>", function()
+    if not session.file or not session.edit or session.edit == vim.NIL then
+      vim.api.nvim_echo({ { "nvcat: nothing to edit: the document came from stdin" } }, false, {})
+      return
+    end
+    local saved = vim.fn.winsaveview()
+    vim.fn.writefile({ vim.json.encode({
+      line = saved.lnum, top = saved.topline, wrap = vim.wo.wrap, tail = M.tail ~= nil,
+    }) }, session.edit)
+    vim.cmd("cquit 101")
+  end)
   if session.follow then
     M.tail = M.follow(session.path)
   end

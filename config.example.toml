@@ -54,6 +54,10 @@
 # warning. See examples/pager-init.lua.
 # pager_init = "~/.config/nvcat/pager.lua"
 
+# Editor that Ctrl-e in the nvim pager opens: a command line, given +LINE, -- and the file. When it quits, the pager
+# shows the saved file where it was. NVCAT_EDITOR overrides. Default: the nvim key's Neovim, with your own config.
+# editor = "nvim"
+
 # Print to a terminal at a readable pace instead of opening the pager: on (800), off, or visible characters per
 # second. Pipes and fzf previews are never paced, and --paging=always and --follow still page. NVCAT_PACE and
 # --pace override. Default: off.

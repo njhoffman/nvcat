@@ -248,6 +248,29 @@ LUA
     session steps "$DOCUMENT" --paging=always
 }
 
+@test "Ctrl-o quits and prints the document as --cat does, also with --follow and from stdin" {
+  PAGER_STEPS='[["\u000f", null]]' PAGER_AFTER=PAGER_MIDDLE session steps "$DOCUMENT" --paging=always
+  PAGER_STEPS='[["\u000f", null]]' PAGER_AFTER=PAGER_MIDDLE PAGER_FIRST=PAGER_BOTTOM session steps "$DOCUMENT" --follow
+  PAGER_STEPS='[["\u000f", null]]' PAGER_AFTER=PAGER_MIDDLE STDIN_FILE=$DOCUMENT session steps - --paging=always
+}
+
+@test "Ctrl-e edits the file at the pager's line, then pages the saved file where it was" {
+  cat > "$BATS_TEST_TMPDIR/editor" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" > "$EDITOR_ARGS"
+printf 'EDITED_LINE\n' >> "$3"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/editor"
+  export EDITOR_ARGS=$BATS_TEST_TMPDIR/args NVCAT_EDITOR="$BATS_TEST_TMPDIR/editor"
+  PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["\u0005", "item 47"], ["G", "EDITED_LINE"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+  [ "$(cat "$EDITOR_ARGS")" = "+67 -- $DOCUMENT" ]
+  # Twice, with Ctrl-o last: each pager is a new one, and Ctrl-o still prints.
+  PAGER_STEPS='[["\u0005", null], ["\u0005", null], ["\u000f", null]]' PAGER_AFTER=EDITED_LINE session steps "$DOCUMENT" --paging=always
+  [ "$(grep -c EDITED_LINE "$DOCUMENT")" -eq 3 ] && [ "$(cat "$EDITOR_ARGS")" = "+1 -- $DOCUMENT" ]
+  PAGER_STEPS='[["\u0005", "nothing to edit"], ["q", null]]' STDIN_FILE=$DOCUMENT session steps - --paging=always
+}
+
 @test "a yank goes to the clipboard, unless it names a register" {
   cat > "$BATS_TEST_TMPDIR/init.lua" <<'LUA'
 return { apply = function()

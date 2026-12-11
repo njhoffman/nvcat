@@ -14,9 +14,10 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
   warning a broken lua highlights query is reported on screen, the file is colored, q exits 0
   yank    yy reaches the clipboard, "ayy does not; q exits 0
   shows   the screen shows the text in $PAGER_EXPECT (from a pager_init, say); q exits 0
-  steps   after the first screen, presses the keys of each [keys, text] pair in the JSON list $PAGER_STEPS and waits
+  steps   after the first screen (the text in $PAGER_FIRST, default PAGER_TOP), presses the keys of each [keys, text] pair in the JSON list $PAGER_STEPS and waits
           for its text (null: for the screen to settle); then expects exit status $PAGER_STATUS (default 0)
-          without pressing q. The screen must never show the text in $PAGER_ABSENT, when set.
+          without pressing q. The screen must never show the text in $PAGER_ABSENT, when set, and must show the
+          text in $PAGER_AFTER after the pager's own screen (the alternate screen) closes for the last time.
 Every scenario also checks that no Neovim started by this checkout outlives nvcat.
 Prints "ok" on success; otherwise the reason and the tail of the screen output, and exits 1.
 """
@@ -174,7 +175,7 @@ if scenario == "shows":
   sys.exit(0)
 
 if scenario == "steps":
-  until("PAGER_TOP", 0, "the first screen")
+  until(os.environ.get("PAGER_FIRST", "PAGER_TOP"), 0, "the first screen")
   quiet()
   for keys, text in json.loads(os.environ["PAGER_STEPS"]):
     start = press(keys)
@@ -187,6 +188,9 @@ if scenario == "steps":
   absent = os.environ.get("PAGER_ABSENT")
   if absent and absent in re.sub(r"\s+", " ", plain(captured)):
     fail(f"the screen showed {absent!r}")
+  after = os.environ.get("PAGER_AFTER")
+  if after and after not in plain(captured[captured.rfind(b"\x1b[?1049l"):]):
+    fail(f"no {after!r} after the pager closed")
   print("ok")
   sys.exit(0)
 
