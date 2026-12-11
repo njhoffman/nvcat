@@ -182,6 +182,28 @@ PY
   [ "$output" = 'complete output exceeds 1000 screen rows (--lines renders a viewport) [[1001]]' ] || { echo "$output"; return 1; }
 }
 
+@test "a busy Neovim is killed at once when a limit is reached, an idle one quits" {
+  run python3 - "$ROOT" <<'PY'
+import os, shutil, sys, tempfile, time
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvim = os.environ.get("NVCAT_NVIM") or shutil.which("nvim")
+for busy in (True, False):
+  with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+    renderer = nvcat_cli.Renderer(nvim, nvcat_cli.find_paths(), temporary, 60, 20, 8)
+    if busy:
+      renderer.timeout = 0.2
+      try:
+        renderer.request("nvim_exec_lua", "local t = vim.uv.hrtime() while vim.uv.hrtime() - t < 5e9 do end", [])
+      except nvcat_cli.TimedOut:
+        print("timed out")
+    renderer.close()
+    print(renderer.process.returncode, renderer.timings.phases["close"] < 900)
+PY
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = $'timed out\n-9 True\n0 True' ] || { echo "$output"; return 1; }
+}
+
 @test "over 1000 source lines fall back at once instead of waiting for a grid Neovim never makes" {
   # Neovim clamps 'lines' to 1000; a taller grid request used to wait for the budget or --timeout.
   seq 1 1010 > "$BATS_TEST_TMPDIR/long.txt"

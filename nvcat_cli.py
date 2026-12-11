@@ -359,6 +359,7 @@ class Renderer:
     self.token = 0
     self.timeout = timeout
     self.budget_deadline = None  # Overall deadline for complete output, see render(budget=...)
+    self.waiting = False  # For Neovim, until it says something; still so after giving up on it.
     self.watch = None  # A worker's client connection: its closing cancels the render.
     self.flushes = 0
     self.unpacker = msgpack.Unpacker(raw=False, strict_map_key=False)
@@ -406,6 +407,7 @@ class Renderer:
     return PreviewError("Neovim exited before completing the preview. " + diagnostic)
 
   def pump(self, deadline):
+    self.waiting = True
     budgeted = self.budget_deadline is not None and self.budget_deadline < deadline
     remaining = (self.budget_deadline if budgeted else deadline) - time.monotonic()
     readers = [self.process.stdout] + ([self.watch] if self.watch else [])
@@ -415,6 +417,7 @@ class Renderer:
         raise ClientGone()
       self.watch = None  # Bytes a client should not send: readable for good, so stop looking rather than spin.
       if remaining > 0 and self.process.stdout not in readable:
+        self.waiting = False
         return
     if remaining <= 0 or self.process.stdout not in readable:
       detail = ("; Neovim reported: " + "; ".join(self.errors)) if self.errors else ""
@@ -422,6 +425,7 @@ class Renderer:
         raise TooLarge("complete output took longer than the budget (--budget)" + detail)
       raise TimedOut(f"Neovim did not answer within the {self.timeout} s timeout (--timeout)" + detail)
     received = time.monotonic_ns()
+    self.waiting = False
     data = os.read(self.process.stdout.fileno(), 65536)
     self.timings.facts["redraw_bytes"] = self.timings.facts.get("redraw_bytes", 0) + len(data)
     if not data:
@@ -639,9 +643,12 @@ class Renderer:
   def _close(self):
     if self.process and self.process.poll() is None:
       try:
-        self.process.stdin.write(msgpack.packb([2, "nvim_command", ["qa!"]], use_bin_type=True))
-        self.process.stdin.flush()
-        self.process.wait(timeout=1)
+        # Waiting still: a limit or a signal ended that, and a busy Neovim would not get to qa!. It has nothing to save.
+        quit_neovim = not self.waiting
+        if quit_neovim:
+          self.process.stdin.write(msgpack.packb([2, "nvim_command", ["qa!"]], use_bin_type=True))
+          self.process.stdin.flush()
+        self.process.wait(timeout=1 if quit_neovim else 0)
       except (OSError, subprocess.TimeoutExpired):
         try:
           os.killpg(self.process.pid, signal.SIGKILL)
