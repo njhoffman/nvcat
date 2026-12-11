@@ -131,6 +131,16 @@ print(" ".join(e["filetype"] for e in filetypes.load()))' "$ROOT")
   done
 }
 
+@test "bat takes over from an nvcat that fails, unless it has printed part of the file" {
+  for code in 0 1 3; do
+    printf '#!/bin/sh\necho nvcat; exit %s\n' "$code" >"$BATS_TEST_TMPDIR/nvcat"
+    printf '#!/bin/sh\necho bat\n' >"$BATS_TEST_TMPDIR/bat"
+    chmod +x "$BATS_TEST_TMPDIR/nvcat" "$BATS_TEST_TMPDIR/bat"
+    NVCAT=$BATS_TEST_TMPDIR/nvcat BAT=$BATS_TEST_TMPDIR/bat run "$BATS_TEST_DIRNAME/../nvcat-dispatch" "$FIXTURES/kdl/config.kdl"
+    if ((code == 1)); then [ "$output" = $'nvcat\nbat' ]; else [ "$output" = nvcat ]; fi
+  done
+}
+
 @test "fixtures route to the filetype named by their directory" {
   while IFS= read -r file; do
     expected=${file#"$FIXTURES"/}

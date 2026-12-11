@@ -204,32 +204,61 @@ PY
   [ "$output" = $'timed out\n-9 True\n0 True' ] || { echo "$output"; return 1; }
 }
 
-@test "over 1000 source lines fall back at once instead of waiting for a grid Neovim never makes" {
-  # Neovim clamps 'lines' to 1000; a taller grid request used to wait for the budget or --timeout.
-  seq 1 1010 > "$BATS_TEST_TMPDIR/long.txt"
-  SECONDS=0
-  run --separate-stderr "$NVCAT" --paging=never --columns 80 --budget 0 --timeout 30 --filetype text \
-    "$BATS_TEST_TMPDIR/long.txt"
-  [ "$status" -eq 0 ]
-  [[ $stderr == *'exceeds 1000 screen rows'* ]]
-  [ "$(wc -l <<<"$output")" -eq 1010 ]
-  [ "$SECONDS" -lt 15 ]
+@test "outside Markdown there is no row limit: every line of a long file, the same on any screen" {
+  for i in $(seq 1 1400); do
+    if ((i % 100 == 0)); then printf '%s %s\n' "$i" "$(printf 'word%.0s ' $(seq 1 900))"; else echo "$i"; fi
+  done > "$BATS_TEST_TMPDIR/long.txt"
+  for lines in 10 80 2000; do
+    run --separate-stderr env FZF_PREVIEW_COLUMNS=80 FZF_PREVIEW_LINES=$lines "$NVCAT" --all --paging=never \
+      --color never --fallback=none --filetype text "$BATS_TEST_TMPDIR/long.txt"
+    [ "$status" -eq 0 ]
+    [ -z "$stderr" ]
+    cmp <(tr -d ' \n' <<<"$output") <(tr -d ' \n' < "$BATS_TEST_TMPDIR/long.txt")
+    [ "$(wc -l <<<"$output")" -eq "${rows:=$(wc -l <<<"$output")}" ]
+  done
+  [ "$rows" -gt 1400 ]
 }
 
-@test "over 1000 lines outside Markdown go to the fallback without starting Neovim" {
-  seq 1 1001 >"$BATS_TEST_TMPDIR/long.txt"
-  run --separate-stderr "$NVCAT" --nvim "$(hanging_nvim)" --timeout 60 --paging=never --columns 80 --filetype text \
-    "$BATS_TEST_TMPDIR/long.txt"
+@test "a line taller than the screen is whole; one of over 1000 rows falls back before anything is printed" {
+  { echo first; printf 'x%.0s' $(seq 1 9000); echo; echo last; } > "$BATS_TEST_TMPDIR/tall.txt"
+  run --separate-stderr "$NVCAT" --paging=never --color never --columns 80 --filetype text "$BATS_TEST_TMPDIR/tall.txt"
   [ "$status" -eq 0 ]
-  [[ $stderr == *'exceeds 1000 screen rows (--lines renders a viewport)'* ]]
-  # At the limit, and in Markdown, which can hide lines, Neovim has to say.
-  seq 1 1000 >"$BATS_TEST_TMPDIR/fits.txt"
-  run --separate-stderr "$NVCAT" --paging=never --columns 80 --filetype text --budget 0 "$BATS_TEST_TMPDIR/fits.txt"
+  [ "$(wc -l <<<"$output")" -eq 115 ]  # 9000 / 80 is 113 rows.
+  { seq 1 300; head -c 81000 /dev/zero | tr '\0' x; echo; } > "$BATS_TEST_TMPDIR/over.txt"
+  run --separate-stderr "$NVCAT" --paging=never --color never --columns 80 --filetype text "$BATS_TEST_TMPDIR/over.txt"
   [ "$status" -eq 0 ]
-  [ -z "$stderr" ]
-  run --separate-stderr "$NVCAT" --nvim "$(hanging_nvim)" --timeout 1 --paging=never --columns 80 --filetype markdown \
+  [[ $stderr == *'line 301 takes more than 1000 screen rows; showing bat output instead'* ]]
+  [ "$(grep -c '^1$' <<<"$output")" -eq 1 ]
+}
+
+@test "complete output of code shows its first screen before the rest is rendered, whatever the rest takes" {
+  seq 1 2000 > "$BATS_TEST_TMPDIR/long.txt"
+  cat >"$BATS_TEST_TMPDIR/slow.py" <<PY
+import sys, time
+sys.path.insert(0, "$ROOT")
+import nvcat_cli
+command = sys.argv.pop(1)
+turn = nvcat_cli.Renderer.turn
+def slow(self, line, *size):
+  time.sleep(0.5)  # All of them together longer than the budget, which is for the first screen.
+  if line > 300:
+    self.request("nvim_command", command)
+  return turn(self, line, *size)
+nvcat_cli.Renderer.turn = slow
+nvcat_cli.command()
+PY
+  python3 "$BATS_TEST_TMPDIR/slow.py" 'echo' --paging=never --budget 2 --color never --filetype text \
+    "$BATS_TEST_TMPDIR/long.txt" >"$BATS_TEST_TMPDIR/out" 2>"$BATS_TEST_TMPDIR/err"
+  cmp "$BATS_TEST_TMPDIR/out" "$BATS_TEST_TMPDIR/long.txt"
+  [ ! -s "$BATS_TEST_TMPDIR/err" ]
+  # A failure after that: what was shown stays, with no fallback after it, and a status of its own.
+  run --separate-stderr python3 "$BATS_TEST_TMPDIR/slow.py" 'qa!' --paging=never --color never --filetype text \
     "$BATS_TEST_TMPDIR/long.txt"
-  [[ $stderr == *'1 s timeout'* ]]
+  [ "$status" -eq 3 ]
+  [[ $stderr == 'nvcat: Neovim exited'*'the output above is incomplete'* ]]
+  [ "${lines[0]}" = 1 ]
+  [ "${#lines[@]}" -gt 300 ] && [ "${#lines[@]}" -lt 2000 ]
+  [ "${lines[-1]}" = "${#lines[@]}" ]
 }
 
 @test "a document that needs a resize past 1000 rows still renders when it fits" {

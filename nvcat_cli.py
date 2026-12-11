@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parent
 MAX_ROWS = 1000
 TOO_TALL = f"complete output exceeds {MAX_ROWS} screen rows (--lines renders a viewport)"
 DEFAULT_TIMEOUT = 8
+# Complete output goes screen by screen: a small one first, to show something soon, then taller ones, which take less time.
+FIRST_PAGE_ROWS, PAGE_ROWS = 50, 250
 MIN_GRID_ROWS = 2  # Neovim's smallest 'lines': a one-row viewport renders on two and emits one.
 MAX_BYTES = 10 * 1024 * 1024
 BINARY_PROBE = 8192  # Bytes checked for a NUL, as git and grep do, to treat the input as binary.
@@ -59,6 +61,11 @@ class TimedOut(TooLarge):
 class Unsupported(TooLarge):
   """--filetype auto or any: Neovim detected a filetype that nvcat has no table entry for (auto) or cannot highlight
   (any), so bat renders the file."""
+
+
+class Incomplete(PreviewError):
+  """Complete output failed after some of it was printed, too late for a fallback. Its exit status tells nvcat-dispatch."""
+  STATUS = 3
 
 
 class Cancelled(Exception):
@@ -359,7 +366,8 @@ class Renderer:
     self.serial = 0
     self.token = 0
     self.timeout = timeout
-    self.budget_deadline = None  # Overall deadline for complete output, see render(budget=...)
+    self.budget_deadline = None  # Overall deadline for complete output, see complete()
+    self.info = None  # Neovim's facts about the last complete document.
     self.waiting = False  # For Neovim, until it says something; still so after giving up on it.
     self.watch = None  # A worker's client connection: its closing cancels the render.
     self.flushes = 0
@@ -503,46 +511,120 @@ class Renderer:
       raise PreviewError("; ".join(self.errors))
     return info
 
-  def render(self, path, width, height, start_line=1, all_rows=False, filetype=None, budget=None):
-    self.budget_deadline = time.monotonic() + budget if all_rows and budget else None
+  def open(self, path, start_line, filetype, rows_only):
+    """Load a document. rows_only: what follows shows the rows from start_line, so the rest need not be parsed."""
     self.token += 1
     with self.timings.phase("open"):
       opened = self.request("nvim_exec_lua", "return nvcat.open(...)",
-                            [str(path), start_line, self.token, filetype, self.syntax, not all_rows])
+                            [str(path), start_line, self.token, filetype, self.syntax, rows_only])
     if isinstance(opened, dict) and "unsupported" in opened:
       raise Unsupported(f"Neovim detected {opened['unsupported'] or 'no filetype'}, which nvcat does not "
                         f"render with --filetype {filetype['name']}")
-    rows, height = height, max(height, MIN_GRID_ROWS)
+
+  def resize(self, width, height):
+    """Draw again on a grid of another size, from the document's first line."""
+    self.token += 1
+    self.request("nvim_exec_lua", "nvcat.token = ...", [self.token])
+    self.request("nvim_ui_try_resize", width, height)
+    self.request("nvim_exec_lua", "nvcat.resized(...)", [self.token])
+    return self.wait_ready(self.token, width, height, MAX_ROWS + 1)
+
+  def warn(self, info):
+    for warning in info.get("warnings") or []:
+      print(f"nvcat: warning: {warning}", file=sys.stderr)
+
+  def render(self, path, width, height, start_line=1, all_rows=False, filetype=None, budget=None):
+    """The output of a viewport, or with all_rows of the complete document, and Neovim's facts about it."""
+    if all_rows:
+      return b"".join(self.complete(path, width, height, filetype, budget)), self.info
+    self.budget_deadline = None
+    self.open(path, start_line, filetype, True)
+    grid = max(height, MIN_GRID_ROWS)
     with self.timings.phase("frames: first"):
-      # A viewport only asks whether the document ends on this screen, so one row past it is enough; complete output
-      # only how tall it is up to the limit.
-      info = self.wait_ready(self.token, width, height, MAX_ROWS + 1 if all_rows else height + 1)
+      # A viewport only asks whether the document ends on this screen, so one row past it is enough.
+      info = self.wait_ready(self.token, width, grid, grid + 1)
+    self.record(info, width, grid, 0)
+    self.warn(info)
+    with self.timings.phase("ansi encode"):
+      output = self.ansi(min(height, info["remaining_height"]))
+    return output, info
+
+  def complete(self, path, width, height, filetype=None, budget=None, streamed=False):
+    """The complete document's output, in parts as they are ready: Markdown in one, on a grid grown to fit it, and
+    anything else screen by screen. height is that of the grid. budget: seconds for all of it, or when the parts are
+    shown as they come (streamed) for the first."""
+    self.budget_deadline = time.monotonic() + budget if budget else None
+    self.open(path, 1, filetype, pages(filetype))
+    height = max(height, MIN_GRID_ROWS)
+    with self.timings.phase("frames: first"):
+      # How tall the document is matters only up to the limit.
+      info = self.wait_ready(self.token, width, height, MAX_ROWS + 1)
+    if info["engine"] == "render-markdown":
+      yield from self.whole(info, width, height)
+    else:
+      yield from self.pages(info, width, height, streamed)
+
+  def whole(self, info, width, height):
     resized = time.monotonic_ns()
     resizes = 0
-    if all_rows:
-      for _ in range(8):
-        if info["total_height"] <= height and info["bottom_line"] == info["buffer_lines"]:
-          break
-        if info["total_height"] > MAX_ROWS or height == MAX_ROWS:
-          raise TooLarge(TOO_TALL)
-        height = min(MAX_ROWS, max(height * 2, info["total_height"] + 4))
-        resizes += 1
-        self.token += 1
-        self.request("nvim_exec_lua", "nvcat.token = ...", [self.token])
-        self.request("nvim_ui_try_resize", width, height)
-        self.request("nvim_exec_lua", "nvcat.resized(...)", [self.token])
-        info = self.wait_ready(self.token, width, height, MAX_ROWS + 1)
-      else:
-        raise PreviewError("Document layout did not settle after resizing")
+    for _ in range(8):
+      if info["total_height"] <= height and info["bottom_line"] == info["buffer_lines"]:
+        break
+      if info["total_height"] > MAX_ROWS or height == MAX_ROWS:
+        raise TooLarge(TOO_TALL)
+      height = min(MAX_ROWS, max(height * 2, info["total_height"] + 4))
+      resizes += 1
+      info = self.resize(width, height)
+    else:
+      raise PreviewError("Document layout did not settle after resizing")
     if resizes:
       self.timings.since("frames: resizes", resized)
     self.record(info, width, height, resizes)
-    for warning in info.get("warnings") or []:
-      print(f"nvcat: warning: {warning}", file=sys.stderr)
-    count = min(height if all_rows else rows, info["remaining_height"])
+    self.warn(info)
     with self.timings.phase("ansi encode"):
-      output = self.ansi(count)
-    return output, info
+      output = self.ansi(min(height, info["remaining_height"]))
+    self.info = info
+    yield output
+
+  def pages(self, info, width, height, streamed):
+    if line := self.request("nvim_exec_lua", "return nvcat.line_over(...)", [MAX_ROWS]):
+      raise TooLarge(f"line {line} takes more than {MAX_ROWS} screen rows")
+    self.warn(info)
+    links = {}
+    count = resizes = 0
+    while True:
+      page = self.request("nvim_exec_lua", "return nvcat.page()", [])
+      if page["above"] + page["rows"] > height:  # One line, taller than the screen.
+        if height == MAX_ROWS:
+          raise PreviewError(f"line {page['first']} does not fit a screen of {MAX_ROWS} rows")
+        height = min(MAX_ROWS, max(height + 1, page["rows"]))
+        resizes += 1
+        self.request("nvim_ui_try_resize", width, height)
+        info = self.turn(page["first"], width, height)
+        continue
+      with self.timings.phase("ansi encode"):
+        output = self.ansi(page["rows"], links, page["above"])
+      count += 1
+      self.info = info
+      if not page.get("next"):
+        break
+      yield output
+      if streamed:
+        self.budget_deadline = None
+      with self.timings.phase("frames: pages"):
+        if height < PAGE_ROWS:
+          height = PAGE_ROWS
+          self.request("nvim_ui_try_resize", width, height)
+        info = self.turn(page["next"], width, height)
+    self.timings.facts["pages"] = count
+    self.record(info, width, height, resizes)
+    yield output
+
+  def turn(self, line, width, height):
+    """Scroll to the page that starts with the line, and wait for the screen."""
+    self.token += 1
+    self.request("nvim_exec_lua", "nvcat.turn_page(...)", [self.token, line])
+    return self.wait_ready(self.token, width, height, height + 1)
 
   def record(self, info, width, height, resizes):
     """Copy Neovim's own phase timings and the render facts into self.timings."""
@@ -568,19 +650,20 @@ class Renderer:
         name = f"frames: neovim {name} (all frames)"
       phases[name] = value
 
-  def plain(self, rows):
+  def plain(self, rows, skip=0):
     """The text of the rows, as laid out, without any escape sequence."""
-    return "".join("".join(text for text, _ in row).rstrip(" ") + "\n" for row in self.grid[:rows]).encode("utf-8")
+    return "".join("".join(text for text, _ in row).rstrip(" ") + "\n" for row in self.grid[skip:skip + rows]).encode("utf-8")
 
-  def ansi(self, rows):
+  def ansi(self, rows, ids=None, skip=0):
     if not self.color:
-      return self.plain(rows)
+      return self.plain(rows, skip)
     output = []
     sequences = {}
     targets = {}
-    # One id per URI: terminals treat the cells of a link wrapped over rows as one link only with an id.
-    ids = {}
-    for row in self.grid[:rows]:
+    # One id per URI: terminals treat the cells of a link wrapped over rows as one link only with an id. A caller that
+    # encodes one document in parts passes the ids of the parts before.
+    ids = {} if ids is None else ids
+    for row in self.grid[skip:skip + rows]:
       end = len(row)
       while end:
         text, highlight = row[end - 1]
@@ -975,7 +1058,7 @@ def main():
   parser.add_argument("--columns", type=positive, help="Output width; defaults to fzf or terminal width")
   mode = parser.add_mutually_exclusive_group()
   mode.add_argument("--lines", type=positive, help="Emit one viewport with this many rows")
-  mode.add_argument("--all", action="store_true", help=f"Emit the complete document, up to {MAX_ROWS} screen rows")
+  mode.add_argument("--all", action="store_true", help=f"Emit the complete document; Markdown up to {MAX_ROWS} screen rows")
   parser.add_argument("--start-line", type=positive, default=1, help="First source line for a viewport")
   parser.add_argument("--paging", choices=["auto", "always", "never"], default="auto",
                       help="Page the complete document. auto pages when stdout is a terminal outside fzf and "
@@ -999,7 +1082,8 @@ def main():
                       help="OSC 8 hyperlinks for Markdown links. auto (default): on, except when a pager command "
                       "other than less may show the output; defaults to the configured hyperlinks (NVCAT_HYPERLINKS)")
   parser.add_argument("--budget", type=float, default=5.0,
-                      help="Seconds allowed for complete output before falling back (default: 5; 0 disables)")
+                      help="Seconds allowed for complete output, or the first screen of it outside Markdown, before falling back "
+                      "(default: 5; 0 disables)")
   parser.add_argument("--fallback", choices=["bat", "none"], default="bat",
                       help="Renderer used when the input size, row, --budget or --timeout limit is reached "
                       "(default: bat)")
@@ -1254,19 +1338,28 @@ def run(args, timings):
       # The probe accepted Neovim's filetype, and the pager's own detection reaches the same one.
       return page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax)
     if all_rows:
-      height = complete_height(path, height)
+      height = complete_height(path, height, filetype)
     restrict_writes(temporary)
     renderer = None
-    fallback = False
+    fallback = printed = False
     try:
       if limit := os.environ.pop("NVCAT_WORKER_LIMIT", None):  # The worker has just tried this document.
         raise TooLarge(limit)
-      if all_rows:
-        require_fit(path, filetype)
       renderer = Renderer(settings["nvim"], paths, temporary, width, height, args.timeout, timings, args.syntax,
                           links, args.use_color)
+      if all_rows and not wants_pager(args.paging, all_rows) and not args.pace_rate:
+        for part in renderer.complete(path, width, height, filetype, args.budget, streamed=True):
+          with timings.phase("write output"):
+            printed = True
+            sys.stdout.buffer.write(part)
+            sys.stdout.buffer.flush()
+        return 0
       output, _ = renderer.render(path, width, height, args.start_line, all_rows, filetype, args.budget)
-    except TooLarge as error:
+    except PreviewError as error:
+      if printed:
+        raise Incomplete(f"{error}; the output above is incomplete") from error
+      if not isinstance(error, TooLarge):
+        raise
       if renderer:
         renderer.close()
       output = fall_back(error, args, path, width, filetype, viewport, timings, args.start_line)
@@ -1283,26 +1376,25 @@ def newlines(path):
     return sum(chunk.count(b"\n") for chunk in iter(lambda: handle.read(1 << 16), b""))
 
 
-def taller(path, filetype, rows, margin=1):
+def pages(filetype):
+  """Whether complete output is sure to go screen by screen, as all does but Markdown. Not where Neovim is to detect the
+  filetype, which may turn out to be Markdown."""
+  return filetype is not None and "accept" not in filetype and filetype["filetype"] != "markdown"
+
+
+def taller(path, filetype, rows, margin):
   """Whether the document is sure to take over rows screen rows, by its lines alone. Each takes a row or more, but in
-  Markdown, which can hide some: there, and where Neovim is to detect the filetype, only with margin times the lines
-  (None: never)."""
-  if filetype is None or "accept" in filetype or filetype["filetype"] == "markdown":
-    return margin is not None and newlines(path) > rows * margin
-  return newlines(path) > rows
+  Markdown, which can hide some: where it may be that, only with margin times the lines."""
+  return newlines(path) > (rows if pages(filetype) else rows * margin)
 
 
-def complete_height(path, height):
+def complete_height(path, height, filetype):
   """The grid height to start complete output at: near the final size. Every full redraw costs rows x injected trees,
   and resizing a short grid to fit adds one; growing from a short grid can also leave a paragraph unrendered. Wrapping
-  and virtual rows can still need a resize."""
+  and virtual rows can still need a resize. Screen by screen, the grid is one screen."""
+  if pages(filetype):
+    return min(MAX_ROWS, max(height, FIRST_PAGE_ROWS))
   return max(height, min(MAX_ROWS, newlines(path) + 5))
-
-
-def require_fit(path, filetype):
-  """Raise TooLarge for complete output that is sure to exceed the row limit, instead of rendering it to find out."""
-  if taller(path, filetype, MAX_ROWS, margin=None):
-    raise TooLarge(TOO_TALL)
 
 
 def fall_back(error, args, path, width, filetype, viewport, timings, start_line=1):
@@ -1406,7 +1498,7 @@ def command():
     raise SystemExit(130)
   except (PreviewError, OSError, ValueError) as error:
     print(f"nvcat: {error}", file=sys.stderr)
-    raise SystemExit(1)
+    raise SystemExit(getattr(error, "STATUS", 1))
 
 
 if __name__ == "__main__":

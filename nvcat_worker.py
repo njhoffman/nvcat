@@ -149,8 +149,8 @@ class Worker:
     if size > nvcat.MAX_BYTES or binary or (filetype is not None and "accept" in filetype):
       raise nvcat.Unsupported("not for the worker")
     self.current({name: value for name, value in request["environment"].items() if client_variable(name)})
-    if request.get("complete", False):
-      nvcat.require_fit(path, filetype)
+    if request.get("complete", False) and nvcat.pages(filetype) and nvcat.newlines(path) > nvcat.MAX_ROWS:
+      raise nvcat.Unsupported("long: nvcat prints it as it renders")
     renderer = self.renderer
     renderer.syntax = "regex" if filetype and filetypes.regex_modeline(Path(request["path"]), filetype["filetype"]) else "auto"
     renderer.timings = nvcat.Timings()
@@ -159,7 +159,7 @@ class Worker:
     renderer.request("nvim_exec_lua", "nvcat.reset()", [])
     width, height, complete = request["width"], request["height"], request.get("complete", False)
     if complete:
-      height = nvcat.complete_height(path, height)
+      height = nvcat.complete_height(path, height, filetype)
     if (width, height) != (self.width, self.height):
       renderer.request("nvim_ui_try_resize", width, max(height, nvcat.MIN_GRID_ROWS))
     # Complete output grows the grid, however it ends, so the next preview sizes it again.

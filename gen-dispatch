@@ -46,6 +46,7 @@ def requirement(entry):
   return " && ".join(checks)
 
 
+INCOMPLETE = 3  # nvcat_cli.Incomplete: some of the file is on screen already, so bat must not print it again.
 BATCH = 3  # Runs of at least this many extension-only entries share one case statement over suffixes.
 
 
@@ -264,7 +265,9 @@ def generate(first, rest, version, patterns, strips=True):
     "    exit 1",
     "  fi",
     "  if [[ -n $1 ]] && command -v \"${NVCAT:-nvcat}\" >/dev/null 2>&1; then",
-    "    \"${NVCAT:-nvcat}\" --all --paging=never --budget=2 --filetype \"$1\" -- \"$file\" 2>/dev/null && exit 0",
+    "    \"${NVCAT:-nvcat}\" --all --paging=never --budget=2 --filetype \"$1\" -- \"$file\" 2>/dev/null",
+    "    local result=$?",
+    f"    (( result == 0 || result == {INCOMPLETE} )) && exit \"$result\"",
     "  fi",
     "  # The file's own escapes stay out of the terminal: bat's --strip-ansi needs decorations on to act without color",
     "  # (--style=plain shows none), and leaves BEL and C1 controls, which sed removes; ESC survives only in bat's SGR.",

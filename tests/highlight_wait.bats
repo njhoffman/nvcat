@@ -63,7 +63,7 @@ import sys
 sys.argv[0] = "nvcat"
 sys.path.insert(0, "$ROOT")
 import nvcat_cli
-nvcat_cli.complete_height = lambda path, height: height
+nvcat_cli.complete_height = lambda path, height, filetype: height
 nvcat_cli.command()
 PY
   for run in 1 2 3 4 5 6; do

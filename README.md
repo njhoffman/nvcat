@@ -137,7 +137,7 @@ nvcat emits either the **complete document** or one **viewport**:
 | | Complete document | Viewport |
 |---|---|---|
 | Chosen by | `--all`; also the default when none of `--lines`, `--start-line` or `$FZF_PREVIEW_LINES` is given | `--lines N`, `--start-line N`, or `$FZF_PREVIEW_LINES` (fzf previews without `--all`) |
-| Rows emitted | every screen row of the rendered document, up to 1,000 | at most the viewport height (`--lines`, else `$FZF_PREVIEW_LINES`, else the terminal height) |
+| Rows emitted | every screen row of the rendered document; Markdown up to 1,000 | at most the viewport height (`--lines`, else `$FZF_PREVIEW_LINES`, else the terminal height) |
 | Time limit | `--budget` (default 5 s) overall and `--timeout` (default 8 s) per render step, then the bat fallback | `--timeout` per render step, then the bat fallback |
 | Paging | `--paging=auto` pages it when it is taller than the terminal (see [Paging](#paging)) | never paged; `--paging=always` with `--lines` or `--start-line` is an error |
 
@@ -255,8 +255,8 @@ Markdown, bat's own detection otherwise), with a one-line notice on stderr namin
 | Limit | Applies to | Change it with |
 |---|---|---|
 | Input over 10 MiB | both modes; Neovim is not started | fixed |
-| Over 1,000 screen rows (Neovim's maximum `lines`) | complete output | `--lines` renders a viewport; the `nvim` pager has no row limit |
-| Over `--budget` seconds (default 5; `0` disables it) | complete output | `--budget` |
+| Over 1,000 screen rows (Neovim's maximum `lines`) | complete output of Markdown, or a single line of another file | `--lines` renders a viewport; the `nvim` pager has no row limit |
+| Over `--budget` seconds (default 5; `0` disables it) | complete output; outside Markdown, its first screen | `--budget` |
 | Neovim silent for `--timeout` seconds (default 8) | both modes, each render step | `--timeout` |
 
 A viewport falls back to the same viewport of bat's output (`--start-line` and the height select bat's lines),
@@ -267,7 +267,11 @@ hit this: Neovim's Tree-sitter highlighter does per-line work for every injected
 one tree (see [docs/upstream](docs/upstream/neovim-treesitter-injection-cost.md)). `nvcat-dispatch`
 uses `--budget=2` so fzf previews stay responsive.
 
-There is no streaming. The whole input is read into memory and loaded into one Neovim buffer, and
+Complete output of anything but Markdown is printed screen by screen as Neovim draws it, so a long file shows at once and
+has no row limit. If that fails partway, nvcat says so and exits with status 3, and what it has printed stays. With an
+external pager or `--pace`, the output is complete before any of it shows, and `--budget` covers all of it.
+
+Input is not streamed. The whole of it is read into memory and loaded into one Neovim buffer, and
 Tree-sitter parses all of it, even for a one-screen viewport, so time and memory grow with the input size,
 not the output. A 40-row viewport of plain prose, measured 2026-10-31 under load 6 (times are high):
 
@@ -279,7 +283,7 @@ not the output. A 40-row viewport of plain prose, measured 2026-10-31 under load
 | 9.9 MiB | 13 s | 615 MiB |
 
 Large files are therefore not a supported use: the practical limit is time, well before the 10 MiB cap, and
-Markdown tables cost much more per byte than prose (see above). Complete output stops at 1,000 rows, roughly
+Markdown tables cost much more per byte than prose (see above). Complete Markdown output stops at 1,000 rows, roughly
 a few hundred source lines of prose.
 
 ### Syntax engine
@@ -472,7 +476,7 @@ readiness, Python converts the RGB screen grid into ANSI output and closes Neovi
 (and terminal devices), which is also `TMPDIR` for Neovim and external pagers. A small child forked before
 the sandbox removes that directory once nvcat exits, however it exits. The query extension handles C++ fence labels.
 Each invocation starts a new Neovim; there is no persistent worker. Width is limited to 10–500 columns;
-input over 10 MiB and complete output over 1,000 screen rows fall back to bat (see
+input over 10 MiB and complete Markdown output over 1,000 screen rows fall back to bat (see
 [Limits and fallback](#limits-and-fallback)). A viewport still loads the whole input file.
 
 Released-Neovim compatibility remains unverified (see TODO.md).

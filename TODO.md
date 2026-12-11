@@ -207,6 +207,10 @@ Reviewed: 2026-12-11
 - [ ] **Complete output shows nothing until all of it is ready.** (p2) [feature] (added 2026-12-11) `nvcat-dispatch` previews use `--all`, so an fzf
   preview of large.md waits about 1.4 s where its first screen takes 0.7. Write the first screen when it is drawn, then the rest;
   fzf shows a preview as it arrives. Decide what happens when the rest hits a limit, since bat cannot replace rows already printed.
+  Done for everything but Markdown in 0.38.0 (`Renderer.pages`): screen by screen, so no row limit and no rest to hit it. Left:
+  Markdown. A prototype (2026-12-11) showed large.md's first screen after 0.33 s and all of it after 1.5 (1.1 in one piece), but
+  rows near the page joins differed (render-markdown's virtual lines above a page's first line), and Neovim exited on two
+  table-heavy files (SYNTAX.md, a 600-row table), cause unknown.
 - [x] **Setting the filetype twice costs about 20 ms.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:11) `:edit` detects the filetype and runs its autocommands, then
   `load()` and `highlight()` in `profile.lua` set it again. Setting it only when it differs: small.md 402 to 380 ms, output the
   same over the corpus; 17 ms of each 50-70 ms worker render. Check filetypes nvcat overrides (helm, htmldjango, i3config).
@@ -354,6 +358,7 @@ Reviewed: 2026-12-11
   Done in 0.21.0: underline styles as `4:2`-`4:5` with `58:2::R:G:B` colors, and OSC 8 links from the
   `url` Neovim attaches to Markdown links (`--hyperlinks auto|always|never`). less 668 passes both through.
 - [ ] (p3) [feature] (added 2026-10-26) Investigate complete-document export beyond one enlarged grid without duplicating or skipping virtual rows.
+  Done outside Markdown in 0.38.0; see "Complete output shows nothing until all of it is ready".
 - [x] (p2) [docs] (done 2026-10-31 14:55) Define memory and parsing limits before claiming streaming or large-file support.
   README "Limits and fallback": no streaming, viewport time and memory by input size. Table-heavy input is
   measured by `benchmarks/highlighter` (a 600-row table, 0.15.0).

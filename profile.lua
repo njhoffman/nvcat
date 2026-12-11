@@ -765,6 +765,7 @@ end
 
 function M.open(path, line, token, spec, syntax, viewport)
   M.token = token
+  M.page_line = nil
   vim.v.errmsg = ""
   -- A few rows more than the screen: the highlighter asks for one or two past it, and would parse those asynchronously.
   local unsupported = load(path, spec, syntax, viewport and { math.max(0, line - 2), line + vim.o.lines + 10 } or nil)
@@ -790,6 +791,60 @@ function M.update(event, force)
     )
   else
     notify_ready(vim.api.nvim_get_current_win())
+  end
+end
+
+-- Complete output of what is not Markdown goes screen by screen (Renderer.pages). What the screen shows: the first line of
+-- this page, the rows above it that the page before had, the rows of the page (its last line is the last one on the screen
+-- whole), and the line after it, if any.
+function M.page()
+  local top, first = vim.fn.line("w0"), M.page_line or 1
+  local last = math.max(first, vim.fn.line("w$"))
+  local function height(from, to)
+    return to < from and 0 or vim.api.nvim_win_text_height(0, { start_row = from - 1, end_row = to - 1 }).all
+  end
+  return {
+    first = first,
+    above = height(top, first - 1),
+    rows = height(first, last),
+    next = last < vim.api.nvim_buf_line_count(0) and last + 1 or nil,
+  }
+end
+
+-- Lines of the page before that a page starts with, as far as a quarter of the screen and its first line allow. Neovim looks for
+-- highlights from the screen's first row, and some depend on the lines above, such as a Haskell function's on its type.
+local PAGE_OVERLAP = 5
+
+-- Scroll to the page that starts with a line.
+function M.turn_page(token, line)
+  M.token = token
+  if M.engine == "treesitter" then
+    vim.treesitter.get_parser(0, M.lang):parse({ math.max(0, line - 2 - PAGE_OVERLAP), line + vim.o.lines + 10 })
+  elseif not M.page_line then
+    vim.cmd("syntax sync fromstart") -- As from a screen that shows the document from its first line.
+  end
+  M.page_line = line
+  local top = line
+  local function height(from, to)
+    return vim.api.nvim_win_text_height(0, { start_row = from - 1, end_row = to - 1 }).all
+  end
+  local room = math.min(vim.o.lines / 4, vim.o.lines - height(line, line))
+  while top > 1 and line - top < PAGE_OVERLAP and height(top - 1, line - 1) <= room do
+    top = top - 1
+  end
+  vim.api.nvim_win_set_cursor(0, { top, 0 })
+  vim.fn.winrestview({ topline = top, leftcol = 0, skipcol = 0 })
+  M.update("Page", true)
+end
+
+-- The first line that takes more than limit rows, which no screen can show, or nil.
+function M.line_over(limit)
+  local shortest = vim.api.nvim_win_get_width(0) * limit / 8 -- Bytes: a tab takes up to 8 cells.
+  for number, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
+    if #line > shortest
+      and vim.api.nvim_win_text_height(0, { start_row = number - 1, end_row = number - 1 }).all > limit then
+      return number
+    end
   end
 end
 

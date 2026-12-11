@@ -6,6 +6,21 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-11
+
+### Added
+
+- Complete output of code, and of anything else but Markdown, is printed screen by screen: a long file's fzf preview shows
+  its start after about 0.2 s and fills in the rest.
+
+### Changed
+
+- There is no 1,000-row limit outside Markdown, where such files went to bat. Nor does `--budget` apply past the first
+  screen, unless an external pager or `--pace` shows the output. Reaching the end of a very long file takes longer than
+  with bat, 1.3 instead of 0.4 s for 6,000 lines of Python.
+- When that fails after part of the file is printed, nvcat exits with status 3, and `nvcat-dispatch` then leaves bat out of
+  it. Run `just dispatch` (or `just install`) to regenerate it.
+
 ## [0.37.8] - 2026-12-11
 
 ### Changed
