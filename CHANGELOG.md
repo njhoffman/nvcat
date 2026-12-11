@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-11
+
+### Added
+
+- `nvcat a b` prints several files one after another, without paging. One that cannot be read does not stop the rest, and
+  nvcat then exits 1.
+
 ## [0.40.1] - 2026-12-11
 
 ### Changed

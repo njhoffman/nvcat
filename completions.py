@@ -124,14 +124,15 @@ _nvcat_first() {{
 }}
 
 _nvcat_second() {{
-  [[ ${{words[2]}} == completions ]] && compadd {" ".join(SHELLS)}
+  if [[ ${{words[2]}} == completions ]]; then compadd {" ".join(SHELLS)}; else _files; fi
 }}
 
 _nvcat() {{
   _arguments -s -S \\
 {newline.join(specs)}
     '1:file:_nvcat_first' \\
-    '2:shell:_nvcat_second'
+    '2:file:_nvcat_second' \\
+    '*:file:_files'
 }}
 
 if [[ ${{funcstack[1]}} == _nvcat ]]; then

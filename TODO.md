@@ -59,7 +59,8 @@ Reviewed: 2026-12-11
 - [x] **`nvcat <(command)` fails.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:07) Process substitution and other pipes give "broken symbolic link to pipe". Read
   them as stdin is read.
   Done in 0.39.0, for the pipes of a shell; a named pipe, which can block, is still refused.
-- [ ] **nvcat takes one file.** (p3) [feature] (added 2026-12-11) `nvcat a b` is a usage error, where cat and bat print both.
+- [x] **nvcat takes one file.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 12:38) `nvcat a b` is a usage error, where cat and bat print both.
+  Done in 0.41.0: one after another, without paging.
 - [x] **DEVELOPMENT.md lists only some of the code.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 11:26) The runtime table lacks `config.py`, `filetypes.py` and the worker's
   two files, and the syntax check parses `nvcat` and `readonly.py`, not `nvcat_cli.py`.
   Done in 0.39.1.

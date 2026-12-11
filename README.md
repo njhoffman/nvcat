@@ -81,6 +81,7 @@ Run from the checkout or after `just install`:
 ./nvcat --columns 120 README.md
 ./nvcat --columns 80 --lines 24 README.md
 ./nvcat --start-line 20 --lines 40 README.md
+./nvcat README.md config.kdl       # one after another, without paging
 cat README.md | ./nvcat            # no file: stdin when it is not a terminal (or pass -)
 helm template . | ./nvcat -c --filetype yaml
 ./nvcat --filetype tmux ~/.tmux.conf
@@ -114,6 +115,10 @@ config); with `--fallback=none` it exits 1, so a caller can run its own bat. Inp
 fallback. A symbolic link is matched by
 its own name first and by its target's name when its own matches nothing. stdin is Markdown unless
 `--filetype` or a modeline in its first or last line says otherwise.
+
+Several files are printed one after another, each as nvcat prints it alone, without paging and with the options applying to
+every one. One that cannot be read does not stop the rest, and nvcat then exits 1. `--paging=always` and `--follow` take
+one file.
 
 ### Shell completion
 

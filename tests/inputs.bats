@@ -177,6 +177,61 @@ print([bool(nvcat_client.request_from(["--all", name])) for name in ("/dev/fd/63
   [ "$status" -eq 1 ] && [ "$output" = 'nvcat: --follow needs a file, not a pipe' ]
 }
 
+@test "several files are printed in order, each as it is alone" {
+  cd "$BATS_TEST_TMPDIR"
+  printf '# One\n' >one.md
+  printf 'key = 1\n' >two.toml
+  printf '# Dash\n' >-dash.md
+  { "$NVCAT" --columns 60 one.md; "$NVCAT" --columns 60 two.toml; "$NVCAT" --columns 60 -- -dash.md; } >alone
+  "$NVCAT" --columns 60 -- one.md two.toml -dash.md | cmp - alone
+  "$NVCAT" --columns 60 one.md two.toml ./-dash.md | cmp - alone
+  "$NVCAT" one.md --columns 60 two.toml ./-dash.md | cmp - alone  # An option between files.
+  run bash -c "printf 'piped\n' | '$NVCAT' --color never one.md - <(echo 'key = 1')"
+  [ "$status" -eq 0 ]
+  [[ ${lines[0]} == *One* && ${lines[1]} == piped* && ${lines[2]} == 'key = 1' ]] || { echo "$output"; return 1; }
+}
+
+@test "several files: one that fails does not stop the rest, and the exit status is 1" {
+  cd "$BATS_TEST_TMPDIR"
+  printf 'key = 1\n' >two.toml
+  run --separate-stderr "$NVCAT" --color never two.toml missing.md two.toml
+  [ "$status" -eq 1 ]
+  [ "$output" = $'key = 1\nkey = 1' ]
+  [ "$stderr" = 'nvcat: missing.md: no such file' ]
+}
+
+@test "several files are not paged, and --paging=always and --follow take one" {
+  cd "$BATS_TEST_TMPDIR"
+  seq 200 | sed 's/^/key = /' >long.toml
+  run timeout 20 script -qec "'$NVCAT' --color never long.toml long.toml" /dev/null </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^key = 200' <<<"$output")" -eq 2 ]
+  run "$NVCAT" --paging=always long.toml long.toml
+  [ "$status" -eq 2 ] && [[ $output == *'--paging=always takes one file'* ]]
+  run "$NVCAT" --follow long.toml long.toml
+  [ "$status" -eq 2 ] && [[ $output == *'--follow takes one file'* ]]
+}
+
+@test "several files: a closed pipe and a signal stop the rest" {
+  cd "$BATS_TEST_TMPDIR"
+  printf 'key = 1\n' >two.toml
+  mapfile -t many < <(printf 'two.toml\n%.0s' {1..60})
+  start=$SECONDS
+  "$NVCAT" "${many[@]}" | head -1 >/dev/null
+  [ $((SECONDS - start)) -lt 4 ]
+  "$NVCAT" "${many[@]}" >out 2>/dev/null &
+  pid=$!
+  sleep 0.5
+  kill -TERM "$pid"
+  result=0
+  wait "$pid" || result=$?
+  [ "$result" -eq 130 ]
+  lines=$(wc -l <out)
+  sleep 0.5
+  [ "$(wc -l <out)" -eq "$lines" ]
+  [ "$lines" -lt 60 ]
+}
+
 @test "without a file on a terminal, a usage error names what is missing" {
   run script -qec "'$NVCAT' --paging=never" /dev/null
   [ "$status" -ne 0 ]

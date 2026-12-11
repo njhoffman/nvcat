@@ -1071,8 +1071,9 @@ def main():
   if sorted(sys.argv[1:]) == ["--all", "--check"]:
     return check(installed=True)
   parser.add_argument("-v", "--version", action="version", version=f"nvcat {version()}")
-  parser.add_argument("file", type=Path, nargs="?",
-                      help="File to render (or a pipe, as <(command) is), or - for stdin; without one, stdin when it is not a terminal")
+  parser.add_argument("files", metavar="file", type=Path, nargs="*",
+                      help="File to render (or a pipe, as <(command) is), or - for stdin; without one, stdin when it is not a "
+                      "terminal. Several are printed one after another, without paging")
   parser.add_argument("--filetype", help="Neovim filetype; defaults to the filetypes.json match, then Neovim "
                       "detection, then markdown (stdin: a modeline, then markdown). auto: Neovim detects, and a filetype "
                       "outside nvcat's tables goes to bat (as for --fallback). any: as without it, and a file "
@@ -1128,23 +1129,68 @@ def main():
                       help="After rendering, print per-phase timings and peak memory to stderr")
   report.add_argument("--timings-json", dest="timings", action="store_const", const="json",
                       help="Like --timings, as one JSON object")
-  # `completions SHELL` is two arguments, so it cannot be a file; `nvcat completions` alone still opens one of that name.
+  # Two arguments are always `completions SHELL`; `nvcat completions` alone still opens a file of that name.
   if sys.argv[1:2] == ["completions"] and (len(sys.argv) == 3 or not os.path.exists("completions")):
     return print_completions(parser, sys.argv[2:])
-  args = parser.parse_args(bare_pace(sys.argv[1:]))
+  args = parser.parse_intermixed_args(bare_pace(sys.argv[1:]))  # Options may stand between files.
   if args.filetypes:
     return list_filetypes()
-  if args.file is None and not args.check:
+  if not args.files and not args.check:
     if sys.stdin.isatty():
       parser.error("a file is required (or pipe the input into nvcat)")
-    args.file = Path("-")
+    args.files = [Path("-")]
   args.fzf_columns = environment_number(parser, "FZF_PREVIEW_COLUMNS")
   args.fzf_lines = environment_number(parser, "FZF_PREVIEW_LINES")
+  if len(args.files) > 1 and not args.check:
+    if args.paging == "always" or args.follow:
+      parser.error(f"{'--follow' if args.follow else '--paging=always'} takes one file")
+    args.paging = "never"
+    status = each_file(args)
+    if status is not None:
+      return status
+    timings = Timings()  # A child, with one file.
+  args.file = args.files[0] if args.files else None
   try:
     return run(args, timings)
   finally:
     if args.timings:
       emit_timings(args.timings, timings)
+
+
+def each_file(args):
+  """Render each of several files in a process of its own, as a process confines its writes to one run's directory for good.
+  Returns the exit status; in a child, None, with its file in args.files."""
+  global STARTED
+  files, status, child = args.files, 0, None
+  try:
+    for file in files:
+      if output_closed():
+        break
+      child = os.fork()
+      if child == 0:
+        STARTED = time.monotonic_ns()
+        args.files = [file]
+        return None
+      code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+      child = None
+      if code == 130:
+        raise Cancelled()
+      if code:  # As cat does: go on, and fail in the end.
+        status = 1
+  except (KeyboardInterrupt, Cancelled):
+    if child:
+      with contextlib.suppress(OSError):
+        os.kill(child, signal.SIGTERM)
+        os.waitpid(child, 0)  # It stops its Neovim first.
+    raise
+  return status
+
+
+def output_closed():
+  """Whether nothing reads the output any more, as when head has exited: writing would find out only after a render."""
+  poll = select.poll()
+  poll.register(sys.stdout.fileno(), 0)
+  return any(events & select.POLLERR for _, events in poll.poll(0))
 
 
 def list_filetypes():
