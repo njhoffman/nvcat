@@ -6,6 +6,10 @@
 | --- | --- |
 | `nvcat` | Entry point: imports `nvcat_cli.command()`, so Python caches the code's bytecode |
 | `nvcat_cli.py` | CLI options, dependency paths, MessagePack RPC, screen decoding, ANSI output, process cleanup |
+| `config.py` | The config file, `NVCAT_*` variables and their defaults |
+| `filetypes.py` | Which filetype a file renders as: the two JSON lists, modelines, and what bat shows instead |
+| `nvcat_client.py`, `nvcat_worker.py` | `NVCAT_WORKER=1`: fzf previews from a Neovim that stays running |
+| `gen-dispatch`, `gen-filetypes` | Generate `nvcat-dispatch` and `filetypes.regex.json` |
 | `completions.py` | `nvcat completions SHELL`: scripts generated from the argument parser, imported only for that command |
 | `profile.lua` | Isolated Neovim options, theme and Markdown setup, render-ready signaling |
 | `readonly.py` | Linux Landlock write restriction |
@@ -28,8 +32,8 @@ normal injection-name lookup.
 python3 - <<'PY'
 import ast
 from pathlib import Path
-for name in ("nvcat", "readonly.py"):
-    ast.parse(Path(name).read_text(), filename=name)
+for path in [Path("nvcat"), Path("gen-dispatch"), Path("gen-filetypes"), *Path().glob("*.py")]:
+    ast.parse(path.read_text(), filename=str(path))
 PY
 luac -p profile.lua
 ./nvcat --columns 80 README.md > /tmp/nvcat-readme.ansi
