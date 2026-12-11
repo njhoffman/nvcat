@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.2] - 2026-12-11
+
+### Fixed
+
+- The benchmark history, `benchmarks/history.tsv`, is back: 0.37.1 had removed it, and with it the results from before
+  Neovim 0.14 that show rendering has become slower.
+
 ## [0.37.1] - 2026-12-11
 
 ### Changed
