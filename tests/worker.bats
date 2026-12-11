@@ -113,6 +113,34 @@ started() {
   [ "$(stat_of previews)" -eq 2 ]
 }
 
+@test "the router's previews in fzf come from the worker by default, and NVCAT_WORKER=0 or another place turns it off" {
+  export NVCAT=$ROOT/nvcat
+  NVCAT_WORKER=0 "$ROOT/nvcat-dispatch" "$SAMPLE" >"$BATS_TEST_TMPDIR/routed"
+  NVCAT_WORKER='' "$ROOT/nvcat-dispatch" "$SAMPLE" >/dev/null
+  env -u NVCAT_WORKER -u FZF_PREVIEW_COLUMNS -u FZF_PREVIEW_LINES "$ROOT/nvcat-dispatch" "$SAMPLE" >/dev/null
+  [ "$(workers)" -eq 0 ]
+  env -u NVCAT_WORKER "$ROOT/nvcat-dispatch" "$SAMPLE" | cmp - "$BATS_TEST_TMPDIR/routed"
+  answering
+  env -u NVCAT_WORKER "$ROOT/nvcat-dispatch" "$SAMPLE" | cmp - "$BATS_TEST_TMPDIR/routed"
+  [ "$(stat_of previews)" -eq 1 ]
+}
+
+@test "an updated nvcat gets a new worker" {
+  copy=$BATS_TEST_TMPDIR/copy
+  mkdir "$copy"
+  cp -r "$ROOT"/{nvcat,VERSION,*.py,*.json,profile.lua,queries} "$copy"
+  NVCAT=$copy/nvcat
+  started
+  "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
+  [ "$(stat_of previews)" -eq 1 ]
+  echo '# updated' >>"$copy/nvcat_cli.py"
+  "$NVCAT" "$SAMPLE" | cmp - "$FRESH"  # By itself; the worker ends.
+  wait_gone
+  started
+  "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
+  [ "$(stat_of previews)" -eq 1 ]
+}
+
 @test "a file named with a leading dash is served after --" {
   dashed=$BATS_TEST_TMPDIR/-dashed.md
   cp "$SAMPLE" "$dashed"

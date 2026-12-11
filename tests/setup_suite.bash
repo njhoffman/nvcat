@@ -8,6 +8,8 @@ setup_suite() {
   fi
   # Tags this suite's Neovims, which inherit it, so tests/helpers/common.py ignores other shells' renders.
   export NVCAT_TEST_SESSION="suite-$$-$RANDOM"
+  # nvcat-dispatch previews from a worker, which would outlive a test; worker.bats turns it on for its own.
+  export NVCAT_WORKER=0
   "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/gen-dispatch" >/dev/null 2>&1 || {
     echo "setup_suite: ./gen-dispatch failed" >&2
     return 1

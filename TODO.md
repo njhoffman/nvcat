@@ -53,8 +53,9 @@ Reviewed: 2026-12-11
 - [x] **A terminal over 500 columns or under 10 is refused.** (p3) [bug] (added 2026-12-11) (done 2026-12-11 08:25) `COLUMNS=600 nvcat FILE` prints "Supported dimensions".
   Clamp a detected size; refuse only an explicit `--columns` or `--lines`.
   Done in 0.37.7.
-- [ ] **Use the worker for fzf previews by default?** (p3) [feature] (added 2026-12-11) large.md takes 135 ms from a warm worker against 700. A decision:
+- [x] **Use the worker for fzf previews by default?** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:54) large.md takes 135 ms from a warm worker against 700. A decision:
   it keeps a Neovim of up to 200 MiB running for 10 minutes, so perhaps only in `nvcat-dispatch` and `examples/`.
+  Done in 0.40.0: on for previews through nvcat-dispatch, `NVCAT_WORKER=0` turns it off; an updated nvcat gets a new worker.
 - [x] **`nvcat <(command)` fails.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 11:07) Process substitution and other pipes give "broken symbolic link to pipe". Read
   them as stdin is read.
   Done in 0.39.0, for the pipes of a shell; a named pipe, which can block, is still refused.
@@ -247,8 +248,6 @@ Reviewed: 2026-12-11
 - [x] **Python's share of complete output.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 11:26) On 890 rows, decoding the grid takes 80 ms and `ansi()` 71. `ansi()` builds a
   list for each trailing blank cell and looks up the highlight again; a "visible when blank" flag per highlight avoids it. Not tried.
   Done in 0.39.1, with one shared tuple per run of cells too: 124 to 25 ms on large.md.
-- [ ] **One very long line takes over 4 s.** (p3) [perf] (added 2026-12-11) `--lines 40` on a 319 KB one-line JavaScript file: 4.3 of 4.7 s is Neovim's
-  redraw, and viewports have no budget. Send a file with such a line to bat, or to regex syntax, if that is faster.
 - [ ] **Performance docs describe an older Neovim.** (p3) [docs] (added 2026-12-11) `docs/PERFORMANCE.md` and the generated parts of
   `SYNTAX.md` were measured on v0.13.0-dev-1915 with bat 0.26.1; the machine has v0.14.0-dev-5 and bat 0.27.0. The README's
   tested versions stop at 0.13.0-dev too.

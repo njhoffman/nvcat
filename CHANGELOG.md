@@ -6,6 +6,18 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-11
+
+### Changed
+
+- fzf previews through `nvcat-dispatch` come from a Neovim that stays running for 10 minutes after the last one, so that
+  moving through a list is faster. It holds about 80-100 MiB. `NVCAT_WORKER=0` turns it off. Regenerate the router with
+  `just dispatch`.
+
+### Fixed
+
+- The preview worker exits when nvcat is updated, rather than go on with the old code.
+
 ## [0.39.1] - 2026-12-11
 
 ### Changed

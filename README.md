@@ -308,13 +308,14 @@ same terms; `NVCAT_HIGHLIGHT_INDEX=0` turns off both.
 
 ### Worker for fzf previews
 
-`NVCAT_WORKER=1` keeps one Neovim running for previews, so that moving through a list does not start one per file:
+fzf previews through `nvcat-dispatch` come from a worker: one Neovim that stays running, so that moving through a list does
+not start one per file. `NVCAT_WORKER=0` turns that off, and `NVCAT_WORKER=1` turns it on for `nvcat` itself:
 
 ```sh
 NVCAT_WORKER=1 fzf --preview 'nvcat {}'
 ```
 
-A repeat preview takes about 100 ms where a fresh one takes about 450 ms on the benchmark samples; the first of a filetype
+A repeat preview takes about 80 ms where a fresh one takes about 390 ms on the benchmark samples; the first of a filetype
 saves less, because Neovim still loads its queries. Output is byte-identical. It applies inside an fzf preview to
 `nvcat FILE` and to `--all`, `--paging=never`, `--budget` and `--filetype`, which covers `nvcat-dispatch`; any other flag
 renders the usual way. Through the router the gain is smaller on long documents, because complete output still draws every
@@ -324,8 +325,8 @@ document over its budget goes straight to the fallback.
 
 The worker listens on a socket in `$XDG_RUNTIME_DIR/nvcat`, else `/tmp/nvcat-worker-UID`: a directory only you can enter,
 and it refuses other users' connections. It restarts Neovim when the theme, config, parsers or `NVCAT_*` variables change or
-past 200 MiB, stops a preview whose client has gone, and exits after `NVCAT_WORKER_IDLE` seconds without a request (default
-600). While it runs it holds about 70-85 MiB. `benchmarks/worker` measures all this against a fresh nvcat.
+past 200 MiB, stops a preview whose client has gone, and exits when nvcat is updated, or after `NVCAT_WORKER_IDLE` seconds
+without a request (default 600). While it runs it holds about 80-100 MiB. `benchmarks/worker` measures all this against a fresh nvcat.
 
 ### Timings
 

@@ -34,6 +34,11 @@ GRACE_SECONDS = 0.3  # A cancelled render that Neovim cannot leave by then is ch
 MAX_RSS_MIB = 200  # Neovim grows with what it has cached, and restarting it costs one slower preview.
 
 
+def code():
+  """The files of nvcat's own that this process has read for good: when one changes, only a new worker will do."""
+  return sorted([*ROOT.glob("*.py"), *ROOT.glob("*.json")])
+
+
 def tracked(settings, paths):
   """The files a running Neovim has already read: when one changes it is stale, and its colors would be silently old."""
   files = [config.config_file(), ROOT / "profile.lua", ROOT / "nvcat_cli.py", ROOT / "config.py",
@@ -101,6 +106,7 @@ class Worker:
     self.clean = False  # Whether the Neovim has no document, so that the next preview need not wait for its wiping.
     self.files = []
     self.stamps = []
+    self.code = fingerprint(code())
     self.width, self.height = COLUMNS, LINES
     self.stats = {"previews": 0, "skipped": 0, "cancelled": 0, "killed": 0, "stale": 0, "over_rss": 0, "refused": 0,
                   "over_limit": 0, "parse_waits": 0, "stat_ms": []}
@@ -203,6 +209,10 @@ class Worker:
     if nvcat.client_gone(connection):  # Abandoned while it waited its turn.
       self.stats["skipped"] += 1
       return
+    if fingerprint(code()) != self.code:  # nvcat was updated: it renders this one, and the next starts a new worker.
+      with contextlib.suppress(OSError):
+        connection.sendall(b"E\n")
+      raise SystemExit(0)
     try:
       output = self.render(request, connection)
       connection.sendall(b"O %d\n" % len(output) + output)
