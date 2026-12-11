@@ -1153,10 +1153,12 @@ def run(args, timings):
   if args.nvim:
     settings["nvim"] = args.nvim
   pager = resolve_pager(args.pager or settings["pager"])
-  width = args.columns or args.fzf_columns or shutil.get_terminal_size().columns
-  fzf_lines = args.fzf_lines
+  # What the terminal or fzf gives is fitted to the limits; only a size asked for is refused.
+  terminal = shutil.get_terminal_size()
+  width = args.columns or min(max(args.fzf_columns or terminal.columns, 10), 500)
+  fzf_lines = args.fzf_lines and min(args.fzf_lines, MAX_ROWS)
   all_rows = args.all or (args.lines is None and not fzf_lines and args.start_line == 1)
-  height = args.lines or fzf_lines or shutil.get_terminal_size().lines
+  height = args.lines or fzf_lines or min(terminal.lines, MAX_ROWS)
   if not 10 <= width <= 500 or not 1 <= height <= MAX_ROWS:
     raise PreviewError(f"Supported dimensions: 10–500 columns, 1–{MAX_ROWS} lines")
   if args.all and args.start_line != 1:
@@ -1228,7 +1230,7 @@ def run(args, timings):
       if args.paging == "auto" or auto:
         # Probe with one screen: a document that fits is printed as is, a taller one opens the pager. With
         # --filetype auto the probe also checks Neovim's filetype before the pager, which cannot fall back.
-        lines = shutil.get_terminal_size().lines
+        lines = min(terminal.lines, MAX_ROWS)
         renderer = None
         try:
           renderer = Renderer(settings["nvim"], paths, temporary, width, lines, args.timeout, timings, args.syntax,

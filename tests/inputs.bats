@@ -125,6 +125,19 @@ detected() {
   done
 }
 
+@test "a terminal or fzf size outside the limits is fitted to them; a size asked for is refused" {
+  file=$ROOT/tests/fixtures/just/justfile
+  for size in 3 600; do
+    COLUMNS=$size run "$NVCAT" --lines 2 "$file"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    FZF_PREVIEW_COLUMNS=$size FZF_PREVIEW_LINES=2000 run "$NVCAT" "$file"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    run "$NVCAT" --columns "$size" --lines 2 "$file"
+    [ "$status" -eq 1 ]
+    [[ $output == *'Supported dimensions'* ]]
+  done
+}
+
 @test "empty fzf size variables count as unset" {
   run --separate-stderr env FZF_PREVIEW_COLUMNS= FZF_PREVIEW_LINES= "$NVCAT" --columns 80 --paging=never \
     "$FIXTURES/markdown/sample.md"
