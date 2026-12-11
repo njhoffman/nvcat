@@ -1,6 +1,7 @@
 -- nvcat's nvim pager: its status line and scrollbar. profile.lua's M.pager loads this file for the pager only, with
 -- the display settings nvcat resolved: {name, statusline, scrollbar, wrap, nerd_font}.
 local M = {}
+local bit = require("bit")
 
 local GLYPHS = {
   nerd = { file = "󰈙", tail = "󰞒", wrap = "󰖶", search = "󰍉", right = "", left = "",
@@ -189,6 +190,7 @@ function M.colors()
     NvcatPowerC = { fg = color("StatusLine", "fg"), bg = color("StatusLine", "bg") or normal_bg },
     NvcatScrollbar = vim.fn.hlexists("SatelliteBar") == 1 and { link = "SatelliteBar" }
       or { fg = color("PmenuThumb", "bg") or color("Comment", "fg") },
+    NvcatYank = vim.fn.hlexists("VisualAlt") == 1 and { link = "VisualAlt" } or { link = "IncSearch" },
     NvcatScrollbarSearch = vim.fn.hlexists("SatelliteSearch") == 1 and { link = "SatelliteSearch" } or { link = "Search" },
   }
   for name, value in pairs(defaults) do
@@ -283,6 +285,58 @@ function M.scrollbar()
   for row, group in pairs(highlights) do
     vim.api.nvim_buf_set_extmark(bar.buf, namespace, row - 1, 0, { end_col = #rows[row], hl_group = group })
   end
+end
+
+-- A yank pulses: the yanked text takes NvcatYank's background, which fades into Normal's (like tiny-glimmer.nvim).
+local PULSE_MS, PULSE_STEPS = 600, 15
+local pulse_timer
+
+local function mix(from, to, t)
+  local out = 0
+  for shift = 0, 16, 8 do
+    local a, b = bit.band(bit.rshift(from, shift), 0xff), bit.band(bit.rshift(to, shift), 0xff)
+    out = out + bit.lshift(math.floor(a + (b - a) * t + 0.5), shift)
+  end
+  return out
+end
+
+function M.pulse()
+  local event = vim.v.event
+  if event.operator ~= "y" or not event.regtype or event.regtype == "" then
+    return
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  local namespace = vim.api.nvim_create_namespace("nvcat_yank")
+  vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+  if pulse_timer then
+    pulse_timer:stop()
+    pulse_timer:close()
+  end
+  local from, to = color("NvcatYank", "bg") or 0xffff00, color("Normal", "bg") or 0
+  local fg = color("NvcatYank", "fg")
+  vim.api.nvim_set_hl(0, "NvcatYankFade", { fg = fg, bg = from })
+  local range = (vim.hl or vim.highlight).range
+  range(buf, namespace, "NvcatYankFade", "'[", "']", { regtype = event.regtype, inclusive = true, priority = 10000 })
+  local timer, step = vim.uv.new_timer(), 0
+  pulse_timer = timer
+  local interval = math.floor(PULSE_MS / PULSE_STEPS)
+  timer:start(interval, interval, vim.schedule_wrap(function()
+    if pulse_timer ~= timer then
+      return
+    end
+    step = step + 1
+    if step >= PULSE_STEPS then
+      timer:stop()
+      timer:close()
+      pulse_timer = nil
+      if vim.api.nvim_buf_is_valid(buf) then
+        vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+      end
+    else
+      vim.api.nvim_set_hl(0, "NvcatYankFade", { fg = step < PULSE_STEPS / 2 and fg or nil, bg = mix(from, to, step / PULSE_STEPS) })
+    end
+    vim.cmd.redraw()
+  end))
 end
 
 function M.refresh()

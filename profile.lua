@@ -1200,6 +1200,9 @@ function M.pager(session)
       if event.operator == "y" and event.regname == "" and vim.fn.has("clipboard") == 1 then
         vim.fn.setreg("+", event.regcontents, event.regtype)
       end
+      if M.ui then
+        M.ui.pulse()
+      end
     end,
   })
   -- After the keys, so that its mappings win. It is the user's code: a failure must not cost them the document.

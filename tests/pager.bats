@@ -330,6 +330,18 @@ LUA
   NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/init.lua session yank "$DOCUMENT" --paging=always
 }
 
+@test "a yank pulses in NvcatYank's color, which fades into the background" {
+  cat > "$BATS_TEST_TMPDIR/yank.lua" <<'LUA'
+return { apply = function()
+  vim.api.nvim_set_hl(0, "Normal", { fg = "#ffffff", bg = "#000000" })
+  vim.api.nvim_set_hl(0, "NvcatYank", { bg = "#f00000" })
+end }
+LUA
+  # The first color, then one halfway to black; and the yank still reaches the clipboard.
+  NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/yank.lua PAGER_STEPS='[["yy", "raw:48;2;240;0;0m"], ["", "raw:48;2;1"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+}
+
 @test "pager_init runs after the pager's keys, so its mappings win, and its modules come from lua_path" {
   mkdir -p "$BATS_TEST_TMPDIR/lua"
   printf 'return { target = "G" }\n' > "$BATS_TEST_TMPDIR/lua/init_module.lua"

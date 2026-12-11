@@ -15,7 +15,7 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
   yank    yy reaches the clipboard, "ayy does not; q exits 0
   shows   the screen shows the text in $PAGER_EXPECT (from a pager_init, say); q exits 0
   steps   after the first screen (the text in $PAGER_FIRST, default PAGER_TOP), presses the keys of each [keys, text] pair in the JSON list $PAGER_STEPS and waits
-          for its text (null: for the screen to settle); then expects exit status $PAGER_STATUS (default 0)
+          for its text (null: for the screen to settle; "raw:..." for bytes, escapes included); then expects exit status $PAGER_STATUS (default 0)
           without pressing q. The screen must never show the text in $PAGER_ABSENT, when set, and must show the
           text in $PAGER_AFTER after the pager's own screen (the alternate screen) closes for the last time.
           $PAGER_DUMP, when set, names a file for everything the terminal received (to replay in a terminal emulator).
@@ -182,6 +182,11 @@ if scenario == "steps":
     start = press(keys)
     if text is None:
       quiet()
+    elif text.startswith("raw:"):  # Bytes as the terminal received them, escapes included.
+      deadline = time.monotonic() + 15
+      while text[4:].encode() not in captured[start:]:
+        if time.monotonic() > deadline or not read(0.1):
+          fail(f"timed out waiting for {text!r} after {keys!r}")
     else:
       until(text, start, f"{text!r} after {keys!r}")
   if os.environ.get("PAGER_DUMP"):

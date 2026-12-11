@@ -204,8 +204,8 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   `--statusline='{file}{=}{line}/{lines} {percent}'`. `--scrollbar` (or `scrollbar = true`) adds a scrollbar at the
   right edge, with a mark on each row that has a search match. Icons and separators are Nerd Font glyphs; set
   `nerd_font = false` for a terminal without one. The highlight groups `NvcatStatusLine`, `NvcatPowerA`, `NvcatPowerB`,
-  `NvcatPowerC`, `NvcatScrollbar` (by default your theme's `SatelliteBar`, if it has one) and `NvcatScrollbarSearch`
-  can be set from `pager_init`. `wrap = false` starts the pager without wrapping.
+  `NvcatPowerC`, `NvcatScrollbar` (by default your theme's `SatelliteBar`, if it has one), `NvcatScrollbarSearch` and
+  `NvcatYank` (the color a yank pulses in, by default `VisualAlt` or `IncSearch`) can be set from `pager_init`. `wrap = false` starts the pager without wrapping.
 - **`less`**: the rendered output is piped into `less -R` (`$LESS` applies). less runs with
   `LESSHISTFILE=-` because Landlock blocks writes outside the run directory, and with
   `LESSUTFCHARDEF=e000-f8ff:p,f0000-ffffd:p,100000-10fffd:p` (unless you set your own) so it shows Nerd Font

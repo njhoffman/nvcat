@@ -11,6 +11,7 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 - A status line in the nvim pager: file, search count, tail and wrap, line and position. `--statusline` and the
   `statusline` config key pick `default`, `full`, `powerline`, `none` or a format of `{tokens}`; `Alt-s` hides it.
 - `--scrollbar` (and `scrollbar = true`): a scrollbar in the nvim pager, with marks for search matches.
+- A yank in the nvim pager pulses: the yanked text flashes in `NvcatYank`'s color and fades out.
 - The `wrap` and `nerd_font` config keys: the pager without wrapping, and plain characters instead of Nerd Font icons.
 
 ## [0.42.0] - 2026-12-11

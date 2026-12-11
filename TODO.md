@@ -193,7 +193,8 @@ Reviewed: 2026-12-11
   Done in 0.42.0.
 - [x] **Escape clears search highlights.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:07)
   Done in 0.42.0.
-- [ ] **Yanked text pulses, like tiny-glimmer.nvim.** (p3) [feature] (added 2026-12-11)
+- [x] **Yanked text pulses, like tiny-glimmer.nvim.** (p3) [feature] (added 2026-12-11) (done 2026-12-11 16:38)
+  Done in 0.43.0.
 - [x] **`--scrollbar`: a scrollbar in the pager.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 16:34) Styled after the user's satellite.nvim
   setup (`░`, SatelliteBar, search marks), with Nerd Font glyphs; `nerd_font = false` in config.toml switches to plain characters (decided 2026-12-11).
   Done in 0.43.0.
