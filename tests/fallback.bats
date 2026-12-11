@@ -216,6 +216,22 @@ PY
   [ "$SECONDS" -lt 15 ]
 }
 
+@test "over 1000 lines outside Markdown go to the fallback without starting Neovim" {
+  seq 1 1001 >"$BATS_TEST_TMPDIR/long.txt"
+  run --separate-stderr "$NVCAT" --nvim "$(hanging_nvim)" --timeout 60 --paging=never --columns 80 --filetype text \
+    "$BATS_TEST_TMPDIR/long.txt"
+  [ "$status" -eq 0 ]
+  [[ $stderr == *'exceeds 1000 screen rows (--lines renders a viewport)'* ]]
+  # At the limit, and in Markdown, which can hide lines, Neovim has to say.
+  seq 1 1000 >"$BATS_TEST_TMPDIR/fits.txt"
+  run --separate-stderr "$NVCAT" --paging=never --columns 80 --filetype text --budget 0 "$BATS_TEST_TMPDIR/fits.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  run --separate-stderr "$NVCAT" --nvim "$(hanging_nvim)" --timeout 1 --paging=never --columns 80 --filetype markdown \
+    "$BATS_TEST_TMPDIR/long.txt"
+  [[ $stderr == *'1 s timeout'* ]]
+}
+
 @test "a document that needs a resize past 1000 rows still renders when it fits" {
   # 500 source lines start a 504-row grid; wrapping needs about 750 rows, and doubling asked for 1008.
   for i in $(seq 1 250); do printf 'Paragraph %s %s\n\n' "$i" "$(printf 'lorem ipsum %.0s' $(seq 1 6))"; done \

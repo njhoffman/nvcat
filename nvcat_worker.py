@@ -149,6 +149,8 @@ class Worker:
     if size > nvcat.MAX_BYTES or binary or (filetype is not None and "accept" in filetype):
       raise nvcat.Unsupported("not for the worker")
     self.current({name: value for name, value in request["environment"].items() if client_variable(name)})
+    if request.get("complete", False):
+      nvcat.require_fit(path, filetype)
     renderer = self.renderer
     renderer.syntax = "regex" if filetype and filetypes.regex_modeline(Path(request["path"]), filetype["filetype"]) else "auto"
     renderer.timings = nvcat.Timings()

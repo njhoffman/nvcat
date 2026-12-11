@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent
 # Neovim clamps 'lines', and so the UI grid, to 1000 rows; a taller nvim_ui_try_resize never produces the
 # requested grid. Renderer.wait_ready() names the row limit if a Neovim with a lower cap times out on it.
 MAX_ROWS = 1000
+TOO_TALL = f"complete output exceeds {MAX_ROWS} screen rows (--lines renders a viewport)"
 DEFAULT_TIMEOUT = 8
 MIN_GRID_ROWS = 2  # Neovim's smallest 'lines': a one-row viewport renders on two and emits one.
 MAX_BYTES = 10 * 1024 * 1024
@@ -523,7 +524,7 @@ class Renderer:
         if info["total_height"] <= height and info["bottom_line"] == info["buffer_lines"]:
           break
         if info["total_height"] > MAX_ROWS or height == MAX_ROWS:
-          raise TooLarge(f"complete output exceeds {MAX_ROWS} screen rows (--lines renders a viewport)")
+          raise TooLarge(TOO_TALL)
         height = min(MAX_ROWS, max(height * 2, info["total_height"] + 4))
         resizes += 1
         self.token += 1
@@ -1259,6 +1260,8 @@ def run(args, timings):
     try:
       if limit := os.environ.pop("NVCAT_WORKER_LIMIT", None):  # The worker has just tried this document.
         raise TooLarge(limit)
+      if all_rows:
+        require_fit(path, filetype)
       renderer = Renderer(settings["nvim"], paths, temporary, width, height, args.timeout, timings, args.syntax,
                           links, args.use_color)
       output, _ = renderer.render(path, width, height, args.start_line, all_rows, filetype, args.budget)
@@ -1274,13 +1277,31 @@ def run(args, timings):
     return emit(output, args, all_rows, pager, timings, temporary, fallback)
 
 
+def newlines(path):
+  with open(path, "rb") as handle:
+    return sum(chunk.count(b"\n") for chunk in iter(lambda: handle.read(1 << 16), b""))
+
+
+def taller(path, filetype, rows, margin=1):
+  """Whether the document is sure to take over rows screen rows, by its lines alone. Each takes a row or more, but in
+  Markdown, which can hide some: there, and where Neovim is to detect the filetype, only with margin times the lines
+  (None: never)."""
+  if filetype is None or "accept" in filetype or filetype["filetype"] == "markdown":
+    return margin is not None and newlines(path) > rows * margin
+  return newlines(path) > rows
+
+
 def complete_height(path, height):
   """The grid height to start complete output at: near the final size. Every full redraw costs rows x injected trees,
   and resizing a short grid to fit adds one; growing from a short grid can also leave a paragraph unrendered. Wrapping
   and virtual rows can still need a resize."""
-  with open(path, "rb") as handle:
-    source_rows = sum(chunk.count(b"\n") for chunk in iter(lambda: handle.read(1 << 16), b"")) + 1
-  return max(height, min(MAX_ROWS, source_rows + 4))
+  return max(height, min(MAX_ROWS, newlines(path) + 5))
+
+
+def require_fit(path, filetype):
+  """Raise TooLarge for complete output that is sure to exceed the row limit, instead of rendering it to find out."""
+  if taller(path, filetype, MAX_ROWS, margin=None):
+    raise TooLarge(TOO_TALL)
 
 
 def fall_back(error, args, path, width, filetype, viewport, timings, start_line=1):
