@@ -202,13 +202,15 @@ Reviewed: 2026-12-11
 - [ ] **Complete output shows nothing until all of it is ready.** (p2) [feature] (added 2026-12-11) `nvcat-dispatch` previews use `--all`, so an fzf
   preview of large.md waits about 1.4 s where its first screen takes 0.7. Write the first screen when it is drawn, then the rest;
   fzf shows a preview as it arrives. Decide what happens when the rest hits a limit, since bat cannot replace rows already printed.
-- [ ] **Setting the filetype twice costs about 20 ms.** (p2) [perf] (added 2026-12-11) `:edit` detects the filetype and runs its autocommands, then
+- [x] **Setting the filetype twice costs about 20 ms.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:11) `:edit` detects the filetype and runs its autocommands, then
   `load()` and `highlight()` in `profile.lua` set it again. Setting it only when it differs: small.md 402 to 380 ms, output the
   same over the corpus; 17 ms of each 50-70 ms worker render. Check filetypes nvcat overrides (helm, htmldjango, i3config).
-- [ ] **argparse imports Python's color support on every start.** (p2) [perf] (added 2026-12-11) On 3.14 each `add_argument` calls `_get_formatter`,
+  Done in 0.37.6 (`set_filetype`). Output identical on 291 files (1,036 renders).
+- [x] **argparse imports Python's color support on every start.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 08:11) On 3.14 each `add_argument` calls `_get_formatter`,
   which imports `_colorize`, `dataclasses` and `inspect`, though `HelpParser` turns color off. A stubbed `_colorize` saves 17-21 ms
   (init.lua 144 to 127). Override `_get_formatter` in `HelpParser` while options are being added; parsing common previews without
   argparse would save about 15 more.
+  Done in 0.37.6 (`ValidationFormatter`), which keeps the checks of the help strings.
 - [ ] **A document over 1,000 rows is rendered in full, then discarded.** (p2) [perf] (added 2026-12-11) `--all` on a 6,000-line Python file takes 700 ms
   to print what bat prints in 257. Outside Markdown every line takes at least a row, so a longer file can go to bat at once.
   The fallback also runs `bat --help` each time (7 ms, `bat_strips_ansi`); `gen-dispatch` could record the answer.

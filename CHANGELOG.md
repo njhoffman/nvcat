@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.37.6] - 2026-12-11
+
+### Fixed
+
+- Markdown renders start about 40 ms sooner, and other files 15 to 20: nvcat no longer sets a filetype that Neovim has
+  already detected, or loads Python 3.14's help colors on every run.
+
 ## [0.37.5] - 2026-12-11
 
 ### Fixed
