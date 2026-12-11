@@ -18,7 +18,7 @@ def client_variable(name):
   """The variables that decide the config and color. The worker's Neovim runs under the latest client's."""
   if name in ("NVCAT_WORKER", "NVCAT_WORKER_DIR", "NVCAT_WORKER_IDLE", "NVCAT_WORKER_LIMIT", "NVCAT_TEST_SESSION"):
     return False
-  return name.startswith("NVCAT_") or name in ("NO_COLOR", "XDG_CONFIG_HOME", "HOME")
+  return name.startswith("NVCAT_") or name in ("NO_COLOR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HOME")
 
 
 def directory():
