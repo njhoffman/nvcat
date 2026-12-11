@@ -1088,9 +1088,9 @@ def main():
                       "Neovim and the output is taller than the screen")
   parser.add_argument("-c", "--cat", dest="paging", action="store_const", const="never",
                       help="Print without paging; the same as --paging=never (the last of the two wins)")
-  parser.add_argument("-f", "--follow", action="store_true",
+  parser.add_argument("-f", "--follow", "-t", "--tail", dest="follow", action="store_true",
                       help="Page the file and reload it as it changes, staying at the end while the cursor is on "
-                      "the last line (like less +F). Needs the nvim pager, a terminal and a file")
+                      "the last line (like less +F or tail -f). Needs the nvim pager, a terminal and a file")
   parser.add_argument("--pace", nargs="?", const="on", type=pace_argument, metavar="RATE",
                       help=f"Print to a terminal at a readable pace, line by line, instead of paging: RATE visible "
                       f"characters per second (default: {config.DEFAULT_PACE:.0f}), or off. Pipes and fzf previews are "

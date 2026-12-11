@@ -186,7 +186,7 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   nvcat first renders one screen to measure the document, so a short document is printed instead of
   opening the pager. When stdout is not a terminal, `--paging=always` prints.
 
-  `-f`/`--follow` opens the pager at the end of the file and reloads it as it changes, like `less +F` or
+  `-f`/`--follow` (or `-t`/`--tail`) opens the pager at the end of the file and reloads it as it changes, like `less +F` or
   `tail -f`: while the cursor is on the last line the view stays at the end; moving up pauses that and `G` or
   `F` resumes it. A truncated, replaced or recreated file is reloaded. It needs the `nvim` pager, a terminal
   and a file (not stdin), cannot be combined with `--paging=never`, `--lines` or `--start-line`, and is not

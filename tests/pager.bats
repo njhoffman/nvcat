@@ -94,6 +94,14 @@ LUA
   [ "$status" -eq 1 ] && [ "$stderr" = 'nvcat: --follow needs a terminal on stdout' ]
 }
 
+@test "-t and --tail are --follow, and -t follows a file in the pager" {
+  for flag in -t --tail; do
+    run --separate-stderr "$NVCAT" "$flag" - < "$DOCUMENT"
+    [ "$status" -eq 1 ] && [ "$stderr" = 'nvcat: --follow needs a file, not stdin' ]
+  done
+  session follow "$DOCUMENT" -t
+}
+
 @test "--follow pages a file over the 10 MiB render limit" {
   big=$BATS_TEST_TMPDIR/big.log
   { echo 'PAGER_TOP'; head -c $((11 * 1024 * 1024)) /dev/zero | tr '\0' 'x' | fold -w 100; echo; echo 'PAGER_BOTTOM'; } > "$big"
