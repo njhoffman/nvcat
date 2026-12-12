@@ -407,6 +407,13 @@ Reviewed: 2026-12-11
   developer's `config.toml`, theme and render-markdown options; a default-options bug hid behind that until
   0.21.0. `just test-defaults` (0.27.1) runs the suite with no config file, and `.github/workflows/ci.yml` (0.31.0) on a
   clean Ubuntu with pinned tools. Only the parsers Neovim bundles are installed, so tests that need others skip there.
+- [ ] **Tests run headless Neovim with no time limit.** (p2) [test] (added 2026-12-12) `tests/highlighter.bats` starts
+  `nvim --headless ... -c "luafile check.lua" -c qall` directly (line 302, the `matchable_patterns` test; line 19 too).
+  When the code under test loops, Neovim never reaches `qall`. Five such Neovims from runs on 2026-12-11 12:45-12:51
+  (default, v0.11.7 and v0.12.6 builds) were orphaned when the runs were stopped and spun a core each for 12 hours,
+  until killed by hand; a busy Lua loop ignores SIGTERM, so they needed SIGKILL. Wrap each in
+  `timeout -s KILL N` (or a helper that does), so a hang fails its test and leaves nothing running; consider having
+  the "Neovim left running" check cover these direct calls too.
 
 ## Filetype support
 
