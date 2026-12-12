@@ -6,6 +6,19 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-11
+
+### Changed
+
+- The nvim pager's status line is in color: each token (file, search count, tail, wrap, position, percentage and
+  the rest) in a color from your theme, which the `NvcatStatus<Token>` highlight groups override. In `powerline`,
+  the indicators on the right are colored.
+
+### Fixed
+
+- The pager's colors follow a theme or `pager_init` that changes the groups they come from: they were taken once,
+  before `pager_init` ran.
+
 ## [0.43.0] - 2026-12-11
 
 ### Added
