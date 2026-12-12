@@ -77,11 +77,11 @@ LUA
   PAGER_EXPECT=SYNC_PARSING=nil NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/init.lua session shows "$DOCUMENT" --follow
 }
 
-@test "Alt-t starts and stops following a file; stdin has nothing to follow" {
+@test "Alt-f starts and stops following a file; stdin has nothing to follow" {
   session tail-toggle "$DOCUMENT" --paging=always --statusline=none
   # With a status line, it says so there: the line is "|" once tail is off.
   NVCAT_NERD_FONT=0 PAGER_TAIL_OFF='|' session tail-toggle "$DOCUMENT" --paging=always --statusline='{tail}|'
-  PAGER_STEPS='[["\u001bt", "tail needs a file, not stdin"], ["q", null]]' STDIN_FILE=$DOCUMENT \
+  PAGER_STEPS='[["\u001bf", "tail needs a file, not stdin"], ["q", null]]' STDIN_FILE=$DOCUMENT \
     session steps - --paging=always
 }
 
@@ -276,7 +276,7 @@ SH
 
 @test "the status line shows the file, the position and what is on; Alt-s hides it" {
   state_init
-  NVCAT_NERD_FONT=0 PAGER_FIRST=pager.md PAGER_STEPS='[["G", "Bot"], ["gg", "Top"], ["\u001bt", "tail"],
+  NVCAT_NERD_FONT=0 PAGER_FIRST=pager.md PAGER_STEPS='[["G", "Bot"], ["gg", "Top"], ["\u001bf", "tail"],
     ["/item 3\r", "[1/11]"], ["\u001bw", null], ["K", "STATE wrap=false"], ["\u001bs", null], ["K", "ls=0"],
     ["\u001bs", null], ["K", "ls=2"], ["q", null]]' session steps "$DOCUMENT" --paging=always
 }
@@ -306,11 +306,11 @@ end }
 LUA
   export NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/colors.lua
   # The file in its own group's color on the status line's background; tail in the theme's WarningMsg.
-  PAGER_FIRST='raw:38;2;240;0;0m' PAGER_STEPS='[["\u001bt", "raw:38;2;0;240;0m"], ["q", null]]' \
+  PAGER_FIRST='raw:38;2;240;0;0m' PAGER_STEPS='[["\u001bf", "raw:38;2;0;240;0m"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always
   PAGER_FIRST='raw:48;2;16;16;16m' PAGER_STEPS='[["q", null]]' session steps "$DOCUMENT" --paging=always
   # powerline: the indicators in their colors, in the C blocks.
-  PAGER_FIRST=pager.md PAGER_STEPS='[["\u001bt", "raw:38;2;0;240;0m"], ["q", null]]' \
+  PAGER_FIRST=pager.md PAGER_STEPS='[["\u001bf", "raw:38;2;0;240;0m"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always --statusline=powerline
 }
 

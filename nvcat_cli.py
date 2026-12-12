@@ -1000,7 +1000,7 @@ REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the
 
 def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True, view=None, display=None):
   """Open the document in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
-  file: whether path is the user's file, which Alt-t can follow, and not stdin's copy. view: where to open
+  file: whether path is the user's file, which Alt-f can follow, and not stdin's copy. view: where to open
   ({line, top, wrap, tail}), as Ctrl-e left it. When the pager exits for Ctrl-e, its view goes to REPORT.
   display: {name, statusline, scrollbar, wrap, nerd_font} for pager_ui.lua."""
   require_nvim_version(executable)

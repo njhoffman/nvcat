@@ -10,7 +10,7 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
   term    SIGTERM to nvcat while the pager is open exits 130
   hup     SIGHUP to nvcat while the pager is open exits non-zero
   follow  --follow: appended lines appear, scrolling up pauses, G resumes, truncation reloads
-  tail-toggle  Alt-t follows a file opened without --follow, a second Alt-t stops, and a third catches up
+  tail-toggle  Alt-f follows a file opened without --follow, a second Alt-f stops, and a third catches up
   warning a broken lua highlights query is reported on screen, the file is colored, q exits 0
   yank    yy reaches the clipboard, "ayy does not; q exits 0
   shows   the screen shows the text in $PAGER_EXPECT (from a pager_init, say); q exits 0
@@ -260,13 +260,13 @@ if scenario == "tail-toggle":
 
   until("PAGER_TOP", 0, "the first screen")
   quiet()
-  until("PAGER_BOTTOM", press("\x1bt"), "the end of the file after Alt-t")
+  until("PAGER_BOTTOM", press("\x1bf"), "the end of the file after Alt-f")
   quiet()
   start = len(captured)
   append("APPENDED_FIRST")
   until("APPENDED_FIRST", start, "the appended line while following", timeout=5)
   quiet()
-  until(os.environ.get("PAGER_TAIL_OFF", "tail off"), press("\x1bt"), "the sign that following stopped")
+  until(os.environ.get("PAGER_TAIL_OFF", "tail off"), press("\x1bf"), "the sign that following stopped")
   quiet()
   start = len(captured)
   append("ZEBRA_UNFOLLOWED")
@@ -275,7 +275,7 @@ if scenario == "tail-toggle":
     read(0.1)
   if "ZEBRA_UNFOLLOWED" in plain(captured[start:]):
     fail("the file was reloaded after following stopped")
-  until("ZEBRA_UNFOLLOWED", press("\x1bt"), "the change made while not following, after Alt-t")
+  until("ZEBRA_UNFOLLOWED", press("\x1bf"), "the change made while not following, after Alt-f")
   press("q")
   finish(lambda status: status == 0)
   print("ok")

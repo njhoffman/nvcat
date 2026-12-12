@@ -1263,8 +1263,8 @@ function M.pager(session)
     M.tail = M.follow(session.path)
   end
   map("F", "G") -- less: follow again.
-  -- Alt-t starts or stops following the file, as --follow does; stdin was read once, so there is nothing to follow.
-  map("<M-t>", function()
+  -- Alt-f starts or stops following the file, as --follow does; stdin was read once, so there is nothing to follow.
+  map("<M-f>", function()
     local message
     if not session.file then
       message = "nvcat: tail needs a file, not stdin"
@@ -1285,7 +1285,7 @@ function M.pager(session)
   end)
 end
 
--- Follow mode (--follow, Alt-t): reload the file when it changes, like less +F or tail -f. While the cursor is on
+-- Follow mode (--follow, Alt-f): reload the file when it changes, like less +F or tail -f. While the cursor is on
 -- the last line the view stays at the end; moving up pauses that, and G or F resumes it. An inotify watch reacts
 -- at once and a one-second poll covers filesystems without events and a file that was replaced or removed.
 -- M.signature is the file as the buffer shows it, so a change made before following started is reloaded too.
