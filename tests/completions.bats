@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# `nvcat completions SHELL`: each script loads in its shell and completes in it. fish is optional.
+# `nvcat completion SHELL` (or completions): each script loads in its shell and completes in it. fish is optional.
+# tests/help.bats checks that the scripts and --help name the same switches, values and commands.
 
 bats_require_minimum_version 1.5.0
 
@@ -19,6 +20,9 @@ bash_complete() {
 
 @test "completions: a missing or unknown shell is a usage error" {
   cd "$BATS_TEST_TMPDIR"
+  run "$NVCAT" completion tcsh
+  [ "$status" -eq 2 ]
+  [[ $output == *'completion needs one shell: bash, zsh, fish'* ]]
   run "$NVCAT" completions
   [ "$status" -eq 2 ]
   [[ $output == *'completions needs one shell: bash, zsh, fish'* ]]
@@ -39,7 +43,7 @@ bash_complete() {
 }
 
 @test "completions: every script lists every option of the parser" {
-  flags=$("$NVCAT" --help | grep -oE '(^|[ \[])--?[a-z][a-z-]*' | tr -d ' [' | sort -u)
+  flags=$(cd "$ROOT" && python3 -c 'import nvcat_spec; print("\n".join(f for s in nvcat_spec.NVCAT.switches for f in s.forms))')
   [[ $flags == *--hyperlinks* && $flags == *--timings-json* ]]
   for shell in bash zsh fish; do
     "$NVCAT" completions "$shell" > "$SCRIPT"
@@ -69,14 +73,21 @@ bash_complete() {
   [ "$(bash_complete nvcat --paging = al)" = always ]
   [ "$(bash_complete nvcat --paging = | tr '\n' ' ')" = 'auto always never ' ]
   [ "$(bash_complete nvcat --hyperlinks ne)" = never ]
-  [ "$(bash_complete nvcat --pager le)" = less ]
+  bash_complete nvcat --pager le | grep -qx less  # Then the commands starting with le.
   [ "$(bash_complete nvcat completions z)" = zsh ]
   [ -z "$(bash_complete nvcat --columns '' | tr -d '\n')" ]
   [[ $(bash_complete nvcat --filetype markd) == *markdown* ]]
   [[ $(bash_complete nvcat --filetype au) == *auto* ]]
   cd "$BATS_TEST_TMPDIR"
   touch 'with space.md'
-  [ "$(bash_complete nvcat comp)" = completions ]
+  [ "$(bash_complete nvcat comp | tr '\n' ' ')" = 'completion completions ' ]
+  [ "$(bash_complete nvcat completion b)" = bash ]
+  [ "$(bash_complete nvcat manpage nvcat-)" = nvcat-dispatch ]
+  [ "$(bash_complete nvcat help ma)" = manpage ]
+  [ "$(bash_complete nvcat --statusline = po)" = powerline ]
+  [ -z "$(bash_complete nvcat --statusline po | tr -d '\n')" ]  # Without =, the next word is a file.
+  [ "$(bash_complete nvcat --pace = o | tr '\n' ' ')" = 'on off ' ]
+  [ "$(bash -c 'source "$1"; COMP_WORDS=(nvcat-dispatch --pr); COMP_CWORD=1; _nvcat_dispatch; printf "%s\n" "${COMPREPLY[@]}"' _ "$SCRIPT")" = --print ]
   [ "$(bash_complete nvcat with)" = 'with space.md' ]
   bash_complete nvcat -- | grep -q -- --timings-json
 }
@@ -86,7 +97,8 @@ bash_complete() {
   "$NVCAT" completions zsh > "$SCRIPT"
   zsh -n "$SCRIPT"
   run timeout 60 python3 "$HELPERS/zsh_complete.py" "$SCRIPT" 'nvcat --pagi' 'nvcat --paging=al' 'nvcat completions z' \
-    'nvcat --filetype markdow' 'nvcat --hyperlinks ne'
+    'nvcat --filetype markdow' 'nvcat --hyperlinks ne' 'nvcat completion b' 'nvcat manpage nvcat-d' 'nvcat help man' \
+    'nvcat --statusline=powe' 'nvcat --no-scr' 'nvcat-dispatch --pr'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   echo "$output"
   [[ ${lines[0]} == 'nvcat --paging'* ]]
@@ -94,6 +106,12 @@ bash_complete() {
   [[ ${lines[2]} == 'nvcat completions zsh'* ]]
   [[ ${lines[3]} == 'nvcat --filetype markdown'* ]]
   [[ ${lines[4]} == 'nvcat --hyperlinks never'* ]]
+  [[ ${lines[5]} == 'nvcat completion bash'* ]]
+  [[ ${lines[6]} == 'nvcat manpage nvcat-dispatch'* ]]
+  [[ ${lines[7]} == 'nvcat help manpage'* ]]
+  [[ ${lines[8]} == 'nvcat --statusline=powerline'* ]]
+  [[ ${lines[9]} == 'nvcat --no-scrollbar'* ]]
+  [[ ${lines[10]} == 'nvcat-dispatch --print'* ]]
 }
 
 @test "completions zsh: sourcing it before compinit is quiet" {
@@ -114,6 +132,7 @@ bash_complete() {
     [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   done
   "$NVCAT" completions bash | diff - "$home/.local/share/bash-completion/completions/nvcat"
+  "$NVCAT" completion bash | diff - "$home/.local/share/bash-completion/completions/nvcat-dispatch"
   if command -v zsh >/dev/null; then
     # A home with no zshrc has nothing of its own on fpath, so it is told what to add.
     "$NVCAT" completions zsh | diff - "$home/.local/share/zsh/site-functions/_nvcat"
@@ -128,6 +147,7 @@ bash_complete() {
   fi
   if command -v fish >/dev/null; then
     "$NVCAT" completions fish | diff - "$home/.config/fish/completions/nvcat.fish"
+    "$NVCAT" completion fish | diff - "$home/.config/fish/completions/nvcat-dispatch.fish"
   fi
 }
 
@@ -141,6 +161,7 @@ bash_complete() {
   [ "$(ask 'nvcat --hyperlinks ne')" = never ]
   [ "$(ask 'nvcat completions z')" = zsh ]
   [[ $(ask 'nvcat --filetype markdow') == *markdown* ]]
-  [[ $(ask 'nvcat comp') == *completions* ]]
+  [[ $(ask 'nvcat comp') == *completion* ]]
+  [ "$(ask 'nvcat-dispatch --pr')" = --print ]
   [[ $(ask 'nvcat -') == *--timings-json* ]]
 }

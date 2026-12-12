@@ -64,6 +64,11 @@ Reviewed: 2026-12-11
 - [x] **DEVELOPMENT.md lists only some of the code.** (p3) [docs] (added 2026-12-11) (done 2026-12-11 11:26) The runtime table lacks `config.py`, `filetypes.py` and the worker's
   two files, and the syntax check parses `nvcat` and `readonly.py`, not `nvcat_cli.py`.
   Done in 0.39.1.
+- [x] **Help in the help format, with a man page and completions from one spec.** (p2) [feature] (added 2026-12-12) (done 2026-12-12 00:39)
+  `nvcat --help` is argparse's layout and reads the config for its color; nvcat-dispatch has no help; there is no man
+  page. Bring both commands to help-format v1 (`~/.claude/CLAUDE.md`): help, man page, README usage and the bash, zsh
+  and fish completions generated from one spec, with a test that fails when one drifts.
+  Done in 0.46.0: `nvcat_spec.py`, `nvcat_help.py`, `tests/help.bats`.
 - [ ] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
   fix (0.12 releases, dev builds before 2026-11-07) still use it. When the minimum Neovim has the fix, delete
   it, `tests/highlighter.bats` and `benchmarks/highlighter`, and the README and PERFORMANCE notes.

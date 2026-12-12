@@ -4,13 +4,15 @@
 
 | File | Responsibility |
 | --- | --- |
-| `nvcat` | Entry point: imports `nvcat_cli.command()`, so Python caches the code's bytecode |
+| `nvcat` | Entry point: imports `nvcat_cli.command()`, so Python caches the code's bytecode; help goes to `nvcat_help` first |
+| `nvcat_spec.py` | The one description of both commands' switches, values, commands and examples; builds the argument parser |
+| `nvcat_help.py` | `--help` (help-format v1), `nvcat manpage`, the README's help blocks (`just docs`), all from `nvcat_spec.py` |
 | `nvcat_cli.py` | CLI options, dependency paths, MessagePack RPC, screen decoding, ANSI output, process cleanup |
 | `config.py` | The config file, `NVCAT_*` variables and their defaults |
 | `filetypes.py` | Which filetype a file renders as: the two JSON lists, modelines, and what bat shows instead |
 | `nvcat_client.py`, `nvcat_worker.py` | `NVCAT_WORKER=1`: fzf previews from a Neovim that stays running |
 | `gen-dispatch`, `gen-filetypes` | Generate `nvcat-dispatch` and `filetypes.regex.json` |
-| `completions.py` | `nvcat completions SHELL`: scripts generated from the argument parser, imported only for that command |
+| `completions.py` | `nvcat completion SHELL`: scripts generated from `nvcat_spec.py`, imported only for that command |
 | `profile.lua` | Isolated Neovim options, theme and Markdown setup, render-ready signaling |
 | `pager_ui.lua` | The nvim pager's status line and scrollbar, loaded only by the pager |
 | `readonly.py` | Linux Landlock write restriction |

@@ -6,6 +6,29 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-12
+
+### Added
+
+- `nvcat --help` in the help format of the user's tools: line 1 `nvcat - summary`, then Usage, Commands, Arguments,
+  Switches (each with its allowed values and default in a closing parenthesis), Environment, Files and Examples.
+  `nvcat COMMAND --help`, `nvcat COMMAND -h` and `nvcat help COMMAND` describe the commands; `nvcat help nosuch` fails.
+  Help wraps to `$FZF_PREVIEW_COLUMNS`, then `$COLUMNS`, then the terminal (at most 100 columns), is colored on a
+  terminal or with `CLICOLOR_FORCE=1` and never with `NO_COLOR`, reads no config, and starts without nvcat's own
+  imports, so fzf-tab can preview it.
+- `nvcat-dispatch --help` (and `-h`).
+- `nvcat manpage [nvcat | nvcat-dispatch]` prints the man pages; `just man` installs them, and `just install` runs it.
+- `nvcat completion SHELL`, the help's name for `nvcat completions SHELL`, which still works. The scripts complete the
+  commands with their summaries, every switch with its description and its values (with descriptions in zsh),
+  `--statusline=` and `--pace=` values, `help COMMAND`, `manpage`'s pages, and nvcat-dispatch's switches.
+
+### Changed
+
+- One description, `nvcat_spec.py`, makes the argument parser, the help, the man pages, the README's help blocks
+  (`just docs`) and the completions; `tests/help.bats` fails when they disagree, including on any switch's values.
+- `--help` no longer follows the `color` setting or `NVCAT_COLOR`; `--color=always` and `--color=never` still decide.
+- `just completions` also writes the bash and fish scripts under nvcat-dispatch's name.
+
 ## [0.45.0] - 2026-12-11
 
 ### Changed

@@ -5,6 +5,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # PYTHONSAFEPATH leaves the script's directory out.
+if {"-h", "--help", "help"} & set(sys.argv[1:]):  # Help without nvcat_cli's imports, config or Neovim.
+  from nvcat_help import main  # noqa: E402
+
+  if (status := main(sys.argv[1:])) is not None:
+    sys.exit(status)
 if os.environ.get("NVCAT_WORKER") == "1":
   from nvcat_client import preview  # noqa: E402
 

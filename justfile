@@ -13,8 +13,8 @@ default:
 
 # Links, not copies: nvcat finds profile.lua, readonly.py and queries/ next to its real path.
 
-# Generate nvcat-dispatch from this machine's bat, then link nvcat and it into BINDIR (PREFIX=... or BINDIR=...)
-install: dispatch check
+# Generate nvcat-dispatch, link nvcat and it into BINDIR (PREFIX=... or BINDIR=...), then install the man pages
+install: dispatch check && man
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{ bindir }}"
@@ -33,9 +33,16 @@ completions:
     set -euo pipefail
     nvcat="{{ justfile_directory() }}/nvcat"
     data=${XDG_DATA_HOME:-$HOME/.local/share}
-    write() { mkdir -p "$(dirname "$2")" && "$nvcat" completions "$1" > "$2" && echo "wrote $2"; }
-    if command -v bash >/dev/null; then write bash "$data/bash-completion/completions/nvcat"; fi
-    if command -v fish >/dev/null; then write fish "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/nvcat.fish"; fi
+    write() { mkdir -p "$(dirname "$2")" && "$nvcat" completion "$1" > "$2" && echo "wrote $2"; }
+    # One script covers nvcat and nvcat-dispatch; bash and fish load a file by the command's name.
+    if command -v bash >/dev/null; then
+      write bash "$data/bash-completion/completions/nvcat"
+      write bash "$data/bash-completion/completions/nvcat-dispatch"
+    fi
+    if command -v fish >/dev/null; then
+      write fish "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/nvcat.fish"
+      write fish "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/nvcat-dispatch.fish"
+    fi
     if command -v zsh >/dev/null; then
       # The first directory of the user's own on zsh's fpath, which needs their zshrc; else one to add to it.
       directory=$(zsh -ic 'print -rl -- $fpath' 2>/dev/null </dev/null | grep -m1 "^$HOME/" || true)
@@ -46,6 +53,20 @@ completions:
         echo "add to ~/.zshrc, before compinit: fpath=($data/zsh/site-functions \$fpath)"
       fi
     fi
+
+# Install the man pages nvcat(1) and nvcat-dispatch(1) in PREFIX's share/man/man1; run again after updating nvcat
+man:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    directory="{{ prefix }}/share/man/man1"
+    mkdir -p "$directory"
+    for page in nvcat nvcat-dispatch; do
+      "{{ justfile_directory() }}/nvcat" manpage "$page" > "$directory/$page.1" && echo "wrote $directory/$page.1"
+    done
+
+# Rewrite README.md's help blocks from nvcat_spec.py (tests/help.bats fails while they are stale)
+docs:
+    {{ python }} nvcat_help.py --readme
 
 # Remove the links install made, if they point into this checkout
 uninstall:

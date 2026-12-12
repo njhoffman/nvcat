@@ -7,7 +7,6 @@ import time
 
 STARTED = time.monotonic_ns()  # Before the other imports, so --timings can report their cost.
 
-import argparse
 import contextlib
 import io
 import json
@@ -31,20 +30,20 @@ import resource
 
 import config
 import filetypes
+import nvcat_help
+import nvcat_spec
+from nvcat_spec import DEFAULT_TIMEOUT, MAX_ROWS, version  # noqa: F401  (DEFAULT_TIMEOUT: nvcat_worker's)
 from readonly import landlock_abi, restrict_writes
 
 ROOT = Path(__file__).resolve().parent
 # Neovim clamps 'lines', and so the UI grid, to 1000 rows; a taller nvim_ui_try_resize never produces the
 # requested grid. Renderer.wait_ready() names the row limit if a Neovim with a lower cap times out on it.
-MAX_ROWS = 1000
 TOO_TALL = f"complete output exceeds {MAX_ROWS} screen rows (--lines renders a viewport)"
-DEFAULT_TIMEOUT = 8
 # Complete output goes screen by screen: a small one first, to show something soon, then taller ones, which take less time.
 FIRST_PAGE_ROWS, PAGE_ROWS = 50, 250
 MIN_GRID_ROWS = 2  # Neovim's smallest 'lines': a one-row viewport renders on two and emits one.
 MAX_BYTES = 10 * 1024 * 1024
 BINARY_PROBE = 8192  # Bytes checked for a NUL, as git and grep do, to treat the input as binary.
-VERSION_FILE = ROOT / "VERSION"
 
 
 class PreviewError(Exception):
@@ -839,8 +838,7 @@ def should_page(mode, complete, output):
   return mode == "always" or output.count(b"\n") > shutil.get_terminal_size().lines
 
 
-HYPERLINKS = ["auto", "always", "never"]
-COLORS = ["auto", "always", "never"]
+HYPERLINKS = COLORS = [word for word, _ in nvcat_spec.WHEN]
 
 
 def use_color(mode):
@@ -1036,20 +1034,6 @@ def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False
       keyboard.close()
 
 
-def version():
-  try:
-    return VERSION_FILE.read_text(encoding="utf-8").strip()
-  except OSError:
-    return "unknown"
-
-
-def positive(value):
-  number = int(value)
-  if number < 1:
-    raise argparse.ArgumentTypeError("Expected a positive integer")
-  return number
-
-
 def environment_number(parser, name):
   """A whole number from the environment variable name, 0 when unset or empty; a usage error otherwise."""
   value = os.environ.get(name, "").strip()
@@ -1060,98 +1044,35 @@ def environment_number(parser, name):
   return int(value)
 
 
-def pace_argument(value):
-  try:
-    config.pace_rate(value)
-  except ValueError as error:
-    raise argparse.ArgumentTypeError(str(error)) from None
-  return value
-
-
 def bare_pace(arguments):
   """arguments with a bare --pace spelled --pace=on, so that argparse does not take the file after it as the rate."""
   end = arguments.index("--") if "--" in arguments else len(arguments)
   return ["--pace=on" if argument in ("--pace", "--pac") else argument for argument in arguments[:end]] + arguments[end:]
 
 
+COMMANDS = {"completion": "print_completions", "completions": "print_completions", "manpage": "print_manpage"}
+
+
+def command_word(arguments):
+  """The command arguments start with, or None: two arguments are always COMMAND ARGUMENT; otherwise a command
+  word opens a file of that name when there is one."""
+  if arguments[:1] and arguments[0] in COMMANDS and (len(arguments) == 2 or not os.path.exists(arguments[0])):
+    return arguments[0]
+  return None
+
+
 def main():
   timings = Timings()
   timings.since("python imports", STARTED)
-  parser = HelpParser(prog="nvcat", description="Print a file as Neovim shows it, with your theme and Markdown rendering: "
-                      "a cat, a pager and an fzf preview.",
-                      epilog="nvcat completions bash|zsh|fish prints a shell completion script.")
+  if (status := nvcat_help.main(sys.argv[1:])) is not None:  # The nvcat command answers help before importing this.
+    return status
   if sys.argv[1:] == ["--check"]:
     return check()
   if sorted(sys.argv[1:]) == ["--all", "--check"]:
     return check(installed=True)
-  parser.add_argument("-v", "--version", action="version", version=f"nvcat {version()}")
-  parser.add_argument("files", metavar="file", type=Path, nargs="*",
-                      help="File to render (or a pipe, as <(command) is), or - for stdin; without one, stdin when it is not a "
-                      "terminal. Several are printed one after another, without paging")
-  parser.add_argument("--filetype", help="Neovim filetype; defaults to the filetypes.json match, then Neovim "
-                      "detection, then markdown (stdin: a modeline, then markdown). auto: Neovim detects, and a filetype "
-                      "outside nvcat's tables goes to bat (as for --fallback). any: as without it, and a file "
-                      "Neovim has no highlighting for, or poorer than bat's (CSV, JSX, ...), goes to bat")
-  parser.add_argument("--columns", type=positive, help="Output width; defaults to fzf or terminal width")
-  mode = parser.add_mutually_exclusive_group()
-  mode.add_argument("--lines", type=positive, help="Emit one viewport with this many rows")
-  mode.add_argument("--all", action="store_true", help=f"Emit the complete document; Markdown up to {MAX_ROWS} screen rows")
-  parser.add_argument("--start-line", type=positive, default=1, help="First source line for a viewport")
-  parser.add_argument("--paging", choices=["auto", "always", "never"], default="auto",
-                      help="Page the complete document. auto pages when stdout is a terminal outside fzf and "
-                      "Neovim and the output is taller than the screen")
-  parser.add_argument("-c", "--cat", dest="paging", action="store_const", const="never",
-                      help="Print without paging; the same as --paging=never (the last of the two wins)")
-  parser.add_argument("-f", "--follow", "-t", "--tail", dest="follow", action="store_true",
-                      help="Page the file and reload it as it changes, staying at the end while the cursor is on "
-                      "the last line (like less +F or tail -f). Needs the nvim pager, a terminal and a file")
-  parser.add_argument("--statusline", nargs="?", const="default", metavar="STYLE",
-                      help="Status line in the nvim pager: default, full, powerline, none, or a format such as "
-                      "'{file}{=}{line}/{lines} {percent}' (tokens: " + " ".join(f"{{{token}}}" for token in config.STATUSLINE_TOKENS)
-                      + "). Defaults to the configured statusline, then default; Alt-s hides it")
-  parser.add_argument("--scrollbar", action=argparse.BooleanOptionalAction,
-                      help="A scrollbar in the nvim pager; defaults to the configured scrollbar, then off")
-  parser.add_argument("--pace", nargs="?", const="on", type=pace_argument, metavar="RATE",
-                      help=f"Print to a terminal at a readable pace, line by line, instead of paging: RATE visible "
-                      f"characters per second (default: {config.DEFAULT_PACE:.0f}), or off. Pipes and fzf previews are "
-                      "not paced. Defaults to the configured pace (NVCAT_PACE)")
-  parser.add_argument("--pager", help="nvim (built-in Neovim pager), less (less -R), or a pager command line; "
-                      "defaults to the configured pager (NVCAT_PAGER), then nvim")
-  parser.add_argument("--color", choices=COLORS,
-                      help="Color and other escape sequences in the output. always: also when piped; never: the text as "
-                      "laid out; auto: on a terminal, in fzf previews and in Neovim. Defaults to the configured color "
-                      "(NVCAT_COLOR), then NO_COLOR, then always")
-  parser.add_argument("--hyperlinks", choices=HYPERLINKS,
-                      help="OSC 8 hyperlinks for Markdown links. auto (default): on, except when a pager command "
-                      "other than less may show the output; defaults to the configured hyperlinks (NVCAT_HYPERLINKS)")
-  parser.add_argument("--budget", type=float, default=5.0,
-                      help="Seconds allowed for complete output, or the first screen of it outside Markdown, before falling back "
-                      "(default: 5; 0 disables)")
-  parser.add_argument("--fallback", choices=["bat", "none"], default="bat",
-                      help="Renderer used when the input size, row, --budget or --timeout limit is reached "
-                      "(default: bat)")
-  parser.add_argument("--nvim", help="Neovim executable; defaults to the configured nvim, then PATH")
-  parser.add_argument("--check", action="store_true",
-                      help="Print the resolved configuration and dependency versions, compile the Tree-sitter "
-                      "queries of the filetype table's languages (with --all: of every installed parser), then exit")
-  parser.add_argument("--timeout", type=positive, default=DEFAULT_TIMEOUT,
-                      help="Seconds Neovim may take per render step before the fallback (default: 8)")
-  parser.add_argument("--syntax", choices=["auto", "regex"], default="auto",
-                      help="auto: Tree-sitter when the language has a highlights query, else Vim's regex syntax; "
-                      "regex: always Vim's regex syntax (Markdown then skips render-markdown); a modeline "
-                      "with only syn=FILETYPE selects regex for that filetype")
-  parser.add_argument("--filetypes", action="store_true",
-                      help="List the filetypes nvcat handles, then exit: filetype, table (filetypes.json, or "
-                      "regex for the generated filetypes.regex.json), globs, and the globs Neovim may detect as "
-                      "the filetype by content, tab-separated; filetypes with globs first, in match order")
-  report = parser.add_mutually_exclusive_group()
-  report.add_argument("--timings", dest="timings", action="store_const", const="table",
-                      help="After rendering, print per-phase timings and peak memory to stderr")
-  report.add_argument("--timings-json", dest="timings", action="store_const", const="json",
-                      help="Like --timings, as one JSON object")
-  # Two arguments are always `completions SHELL`; `nvcat completions` alone still opens a file of that name.
-  if sys.argv[1:2] == ["completions"] and (len(sys.argv) == 3 or not os.path.exists("completions")):
-    return print_completions(parser, sys.argv[2:])
+  parser = nvcat_spec.parser()
+  if word := command_word(sys.argv[1:]):
+    return globals()[COMMANDS[word]](parser, word, sys.argv[2:])
   args = parser.parse_intermixed_args(bare_pace(sys.argv[1:]))  # Options may stand between files.
   if args.filetypes:
     return list_filetypes()
@@ -1301,71 +1222,18 @@ def list_filetypes():
   return 0
 
 
-HELP_HEADING, HELP_FLAG, HELP_VALUE, HELP_RESET = "\x1b[1;33m", "\x1b[36m", "\x1b[32m", "\x1b[0m"
-HELP_FLAGS = re.compile(r"(?<![\w-])--?[a-zA-Z][\w-]*")
-
-
-def help_color():
-  """Whether --help is in color: as for output, except that with nothing set a pipe gets plain text, since help is
-  not a preview."""
-  mode = None
-  for index, argument in enumerate(sys.argv):
-    if argument.startswith("--color="):
-      mode = argument.split("=", 1)[1]
-    elif argument == "--color" and index + 1 < len(sys.argv):
-      mode = sys.argv[index + 1]
-  try:
-    mode = mode or config.load()[0]["color"]
-    return use_color(mode) if mode else sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-  except (PreviewError, config.ConfigError):
-    return False
-
-
-def color_help(text):
-  """Color finished help text; argparse's wrapping has already happened, so the codes cannot disturb its columns."""
-  lines, usage = [], False
-  for line in text.split("\n"):
-    usage = line.startswith("usage:") or (usage and bool(line.strip()))
-    entry = re.fullmatch(r"  (\S.*?)(\s{2,}\S.*|)", line)
-    if usage:
-      name, rest = line.split(":", 1) if line.startswith("usage:") else ("", line)
-      rest = HELP_FLAGS.sub(lambda match: f"{HELP_FLAG}{match[0]}{HELP_RESET}", rest)
-      line = f"{HELP_HEADING}{name}:{HELP_RESET}{rest}" if name else rest
-    elif re.fullmatch(r"[a-z][a-z ]*:", line):
-      line = f"{HELP_HEADING}{line}{HELP_RESET}"
-    elif entry:
-      words = [f"{HELP_FLAG if word[0] == '-' else HELP_VALUE}{word}{HELP_RESET}" for word in entry[1].split(" ")]
-      line = f"  {' '.join(words)}{entry[2]}"
-    lines.append(line)
-  return "\n".join(lines)
-
-
-class ValidationFormatter(argparse.HelpFormatter):
-  """What argparse checks each option's help and metavar with. Choosing a color theme for that, as Python 3.14 does,
-  imports dataclasses and inspect: about 20 ms of every start."""
-
-  def _set_color(self, *_):
-    pass
-
-
-class HelpParser(argparse.ArgumentParser):
-  def __init__(self, *arguments, **keywords):
-    super().__init__(*arguments, **keywords)
-    self.color = False  # Python 3.14's own help color would color what color_help() colors.
-
-  def _get_validation_formatter(self):  # Python 3.14; earlier versions neither call it nor have a theme.
-    return ValidationFormatter(prog=self.prog)
-
-  def format_help(self):
-    text = super().format_help()
-    return color_help(text) if help_color() else text
-
-
-def print_completions(parser, arguments):
+def print_completions(parser, word, arguments):
   import completions
   if len(arguments) != 1 or arguments[0] not in completions.SHELLS:
-    parser.error(f"completions needs one shell: {', '.join(completions.SHELLS)}")
-  sys.stdout.write(completions.script(arguments[0], parser))
+    parser.error(f"{word} needs one shell: {', '.join(completions.SHELLS)}")
+  sys.stdout.write(completions.script(arguments[0]))
+  return 0
+
+
+def print_manpage(parser, word, arguments):
+  if len(arguments) > 1 or (arguments and arguments[0] not in nvcat_spec.PROGRAMS):
+    parser.error(f"{word} takes nvcat or nvcat-dispatch")
+  sys.stdout.write(nvcat_help.manpage(arguments[0] if arguments else "nvcat"))
   return 0
 
 
