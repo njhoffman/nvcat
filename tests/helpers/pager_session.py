@@ -14,7 +14,7 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
   warning a broken lua highlights query is reported on screen, the file is colored, q exits 0
   yank    yy reaches the clipboard, "ayy does not; q exits 0
   shows   the screen shows the text in $PAGER_EXPECT (from a pager_init, say); q exits 0
-  steps   after the first screen (the text in $PAGER_FIRST, default PAGER_TOP), presses the keys of each [keys, text] pair in the JSON list $PAGER_STEPS and waits
+  steps   after the first screen (the text in $PAGER_FIRST, default PAGER_TOP, or "raw:..."), presses the keys of each [keys, text] pair in the JSON list $PAGER_STEPS and waits
           for its text (null: for the screen to settle; "raw:..." for bytes, escapes included); then expects exit status $PAGER_STATUS (default 0)
           without pressing q. The screen must never show the text in $PAGER_ABSENT, when set, and must show the
           text in $PAGER_AFTER after the pager's own screen (the alternate screen) closes for the last time.
@@ -175,20 +175,25 @@ if scenario == "shows":
   print("ok")
   sys.exit(0)
 
+def expect(text, start, what):
+  """Wait for text on the screen, or with "raw:" for bytes as the terminal received them, escapes included."""
+  if not text.startswith("raw:"):
+    return until(text, start, what)
+  deadline = time.monotonic() + 15
+  while text[4:].encode() not in captured[start:]:
+    if time.monotonic() > deadline or not read(0.1):
+      fail(f"timed out waiting for {what}")
+
+
 if scenario == "steps":
-  until(os.environ.get("PAGER_FIRST", "PAGER_TOP"), 0, "the first screen")
+  expect(os.environ.get("PAGER_FIRST", "PAGER_TOP"), 0, "the first screen")
   quiet()
   for keys, text in json.loads(os.environ["PAGER_STEPS"]):
     start = press(keys)
     if text is None:
       quiet()
-    elif text.startswith("raw:"):  # Bytes as the terminal received them, escapes included.
-      deadline = time.monotonic() + 15
-      while text[4:].encode() not in captured[start:]:
-        if time.monotonic() > deadline or not read(0.1):
-          fail(f"timed out waiting for {text!r} after {keys!r}")
     else:
-      until(text, start, f"{text!r} after {keys!r}")
+      expect(text, start, f"{text!r} after {keys!r}")
   if os.environ.get("PAGER_DUMP"):
     Path(os.environ["PAGER_DUMP"]).write_bytes(bytes(captured))
   expected = int(os.environ.get("PAGER_STATUS", "0"))

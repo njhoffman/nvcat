@@ -104,14 +104,27 @@ local TOKENS = {
   end,
 }
 
--- A format with its tokens filled in; the rest is literal text. Also whether every token in it was empty.
-local function fill(format)
+-- Each token's highlight group, NvcatStatus<Name>: its color over the status line. line, lines and column share one.
+local GROUPS = { icon = "Icon", file = "File", filetype = "Filetype", size = "Size", line = "Position", lines = "Position",
+  column = "Position", percent = "Percent", search = "Search", tail = "Tail", wrap = "Wrap" }
+
+-- The group that draws a token over a base group: the token's colors on the base's background.
+local function over(token_group, base)
+  return ("%sOn%s"):format(token_group, base)
+end
+
+-- A format with its tokens filled in; the rest is literal text. Also whether every token in it was empty. With a
+-- base group, each token is drawn in its own color, and the text after it in the base's.
+local function fill(format, base)
   local any, filled = false, false
   local text = format:gsub("({?)([^{}]*)(}?)", function(open, inner, close)
     if open == "{" and close == "}" and TOKENS[inner] then
       any = true
       local value = TOKENS[inner]()
       filled = filled or value ~= ""
+      if base and value ~= "" and GROUPS[inner] then
+        return ("%%#%s#%s%%#%s#"):format(over("NvcatStatus" .. GROUPS[inner], base), value, base)
+      end
       return value
     end
     return escape(open .. inner .. close)
@@ -119,10 +132,10 @@ local function fill(format)
   return text, any and not filled
 end
 
-local function segments(list)
+local function segments(list, base)
   local out = {}
   for _, format in ipairs(list) do
-    local text, empty = fill(format)
+    local text, empty = fill(format, base)
     if not empty then
       out[#out + 1] = text
     end
@@ -131,7 +144,9 @@ local function segments(list)
 end
 
 local function powerline(style)
+  -- The indicators, in C blocks, are drawn in their own colors; A and B blocks keep theirs.
   local left, right = segments(style.left), segments(style.right)
+  local colored = segments(style.right, "NvcatPowerC")
   -- Left: an A block, then B blocks; right: C blocks for the indicators, then B for the position and A for the
   -- percentage. A separator between blocks of two colors points from one into the other.
   local function block(side, i)
@@ -155,7 +170,7 @@ local function powerline(style)
     elseif i > 1 then
       parts[#parts + 1] = ("%%#NvcatPower%s#%s"):format(this, glyphs.thin_left)
     end
-    parts[#parts + 1] = ("%%#NvcatPower%s# %s "):format(this, text)
+    parts[#parts + 1] = ("%%#NvcatPower%s# %s "):format(this, this == "C" and colored[i] or text)
   end
   return table.concat(parts)
 end
@@ -166,10 +181,10 @@ function M.statusline()
     if display.statusline == "powerline" then
       return powerline(style)
     elseif style then
-      return "%#NvcatStatusLine# " .. table.concat(segments(style.left), "  ") .. "%=" ..
-        table.concat(segments(style.right), "  ") .. " "
+      return "%#NvcatStatusLine# " .. table.concat(segments(style.left, "NvcatStatusLine"), "  ") .. "%=" ..
+        table.concat(segments(style.right, "NvcatStatusLine"), "  ") .. " "
     end
-    return "%#NvcatStatusLine#" .. fill(display.statusline)
+    return "%#NvcatStatusLine#" .. fill(display.statusline, "NvcatStatusLine")
   end)
   return ok and line or escape("nvcat: " .. tostring(line))
 end
@@ -177,6 +192,16 @@ end
 local function color(name, attribute)
   local hl = vim.api.nvim_get_hl(0, { name = name, link = false })
   return hl[attribute]
+end
+
+-- A highlight group of nvcat's: defined anew from the current theme, unless something else has changed it since.
+local defined = {}
+local function define(name, value)
+  local current = vim.api.nvim_get_hl(0, { name = name })
+  if next(current) == nil or (defined[name] and vim.deep_equal(current, defined[name])) then
+    vim.api.nvim_set_hl(0, name, value)
+    defined[name] = vim.api.nvim_get_hl(0, { name = name })
+  end
 end
 
 -- Highlight groups, as defaults that a theme or pager_init can replace. Powerline's blocks take their colors from the
@@ -194,8 +219,41 @@ function M.colors()
     NvcatScrollbarSearch = vim.fn.hlexists("SatelliteSearch") == 1 and { link = "SatelliteSearch" } or { link = "Search" },
   }
   for name, value in pairs(defaults) do
-    value.default = true
-    vim.api.nvim_set_hl(0, name, value)
+    define(name, value)
+  end
+  -- Each token's color, from the theme: the first of its groups with a foreground.
+  local icon_group = "Directory"
+  if _G.MiniIcons then
+    local ok, _, group = pcall(MiniIcons.get, "filetype", vim.bo.filetype)
+    icon_group = ok and group or icon_group
+  end
+  local tokens = {
+    Icon = { icon_group, "Directory" },
+    File = { "Directory", "Function" },
+    Filetype = { "Type" },
+    Size = { "Comment" },
+    Position = { "Constant", "Number" },
+    Percent = { "MoreMsg", "Special" },
+    Search = { "IncSearch:bg", "Search:bg", "Search", "WarningMsg" },
+    Tail = { "WarningMsg", "DiagnosticWarn" },
+    Wrap = { "DiagnosticOk", "String" },
+  }
+  local bold = { File = true, Percent = true }
+  for name, sources in pairs(tokens) do
+    local fg
+    for _, source in ipairs(sources) do
+      local group, attribute = source:match("^([^:]+):?(%a*)$")
+      fg = fg or color(group, attribute ~= "" and attribute or "fg")
+    end
+    define("NvcatStatus" .. name, { fg = fg, bold = bold[name] })
+  end
+  for name in pairs(tokens) do
+    local token = vim.api.nvim_get_hl(0, { name = "NvcatStatus" .. name, link = false })
+    for _, base in ipairs({ "NvcatStatusLine", "NvcatPowerC" }) do
+      local under = vim.api.nvim_get_hl(0, { name = base, link = false })
+      vim.api.nvim_set_hl(0, over("NvcatStatus" .. name, base), vim.tbl_extend("force", under,
+        { fg = token.fg or under.fg, bg = token.bg or under.bg, bold = token.bold or under.bold }))
+    end
   end
   for _, from in ipairs({ "A", "B", "C" }) do
     for _, to in ipairs({ "A", "B", "C" }) do

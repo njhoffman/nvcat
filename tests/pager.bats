@@ -296,6 +296,24 @@ SH
   [ "$status" -eq 1 ] && [[ $stderr == "nvcat: statusline: 'plain' is not default, full"* ]]
 }
 
+@test "the status line draws each token in its own color, from the theme or NvcatStatus<Token>" {
+  cat > "$BATS_TEST_TMPDIR/colors.lua" <<'LUA'
+return { apply = function()
+  vim.api.nvim_set_hl(0, "StatusLine", { fg = "#a0a0a0", bg = "#101010" })
+  vim.api.nvim_set_hl(0, "WarningMsg", { fg = "#00f000" })
+  vim.api.nvim_set_hl(0, "NvcatStatusFile", { fg = "#f00000" })
+end }
+LUA
+  export NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/colors.lua
+  # The file in its own group's color on the status line's background; tail in the theme's WarningMsg.
+  PAGER_FIRST='raw:38;2;240;0;0m' PAGER_STEPS='[["\u001bt", "raw:38;2;0;240;0m"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+  PAGER_FIRST='raw:48;2;16;16;16m' PAGER_STEPS='[["q", null]]' session steps "$DOCUMENT" --paging=always
+  # powerline: the indicators in their colors, in the C blocks.
+  PAGER_FIRST=pager.md PAGER_STEPS='[["\u001bt", "raw:38;2;0;240;0m"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always --statusline=powerline
+}
+
 @test "--scrollbar shows where the view is, with a mark for each search match, and not for a file in view" {
   PAGER_STEPS='[["G", "░"], ["gg/PAGER_BOTTOM\r", " -"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always --scrollbar
