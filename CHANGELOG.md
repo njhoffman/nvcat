@@ -6,6 +6,12 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-11
+
+### Changed
+
+- The nvim pager's key for starting and stopping following the file is now `Alt-f`, in place of `Alt-t`.
+
 ## [0.44.0] - 2026-12-11
 
 ### Changed
