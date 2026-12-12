@@ -6,6 +6,14 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-12
+
+### Fixed
+
+- A file named with a leading dash after `--` (`nvcat -- -notes.md`) is opened on every Python nvcat
+  runs on: before Python 3.12.8 and 3.13.1, argparse's intermixed parsing rejected it as an
+  unrecognized argument (Ubuntu 24.04's Python 3.12.3, so CI failed on it).
+
 ## [0.47.0] - 2026-12-12
 
 ### Added

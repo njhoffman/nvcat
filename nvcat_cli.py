@@ -1050,6 +1050,17 @@ def bare_pace(arguments):
   return ["--pace=on" if argument in ("--pace", "--pac") else argument for argument in arguments[:end]] + arguments[end:]
 
 
+def parse_arguments(parser, arguments):
+  """arguments parsed with options allowed between files. What follows a -- is files, each as it is: parsed apart,
+  because parse_intermixed_args before Python 3.12.8 and 3.13.1 rejects a name after -- that starts with a dash."""
+  if "--" not in arguments:
+    return parser.parse_intermixed_args(arguments)
+  end = arguments.index("--")
+  args = parser.parse_intermixed_args(arguments[:end])
+  args.files += [Path(argument) for argument in arguments[end + 1 :]]
+  return args
+
+
 COMMANDS = {"completion": "print_completions", "completions": "print_completions", "manpage": "print_manpage"}
 
 
@@ -1073,7 +1084,7 @@ def main():
   parser = nvcat_spec.parser()
   if word := command_word(sys.argv[1:]):
     return globals()[COMMANDS[word]](parser, word, sys.argv[2:])
-  args = parser.parse_intermixed_args(bare_pace(sys.argv[1:]))  # Options may stand between files.
+  args = parse_arguments(parser, bare_pace(sys.argv[1:]))
   if args.filetypes:
     return list_filetypes()
   if not args.files and not args.check:
