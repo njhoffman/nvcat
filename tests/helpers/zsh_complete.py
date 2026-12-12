@@ -47,7 +47,7 @@ for line in typed:
   os.write(master, line.encode())
   read_until_quiet(0.2)
   os.write(master, b"\t")
-  read_until_quiet(1.0)
+  read_until_quiet(2.0)  # Completion may run nvcat, slow on a busy machine; it prints nothing meanwhile.
   os.write(master, b"\x18")
   output = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", read_until_quiet(0.5))
   found = re.findall(r"BUFFER=(.*?)\r?$", output, re.M)

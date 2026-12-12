@@ -28,8 +28,41 @@ setup() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
+@test "help: every completion item has a summary and every literal value and filetype a topic page" {
+  run python3 "$CHECK" topics
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "help: help TOPIC prints the topic's page; an unknown topic fails; --list lists them" {
+  for topic in never auto zsh markdown nvcat-dispatch powerline; do
+    run --separate-stderr "$NVCAT" help "$topic"
+    [ "$status" -eq 0 ] && [ -z "$stderr" ]
+    [[ ${lines[0]} == "nvcat $topic - "* ]]
+    [[ $output == *$'\nUsage:\n  nvcat '* && $output == *$'\nDescription:\n'* && $output == *$'\nExamples:\n  nvcat '* ]]
+  done
+  run "$NVCAT" help zsh
+  [[ $output == *'nvcat completion zsh'* && $output == *'nvcat --filetype=zsh'* ]]
+  run "$NVCAT" help never
+  [[ $output == *'--paging=never'*'--color=never'*'--hyperlinks=never'* ]]
+  run --separate-stderr "$NVCAT" help no-such-topic
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  [[ $stderr == "nvcat: unknown command or topic 'no-such-topic'"* ]]
+  run --separate-stderr "$NVCAT" help --list
+  [ "$status" -eq 0 ] && [ -z "$stderr" ]
+  [[ ${lines[0]} == $'auto\tvalue\t'* ]]
+  grep -qxP 'markdown\tfiletype\tThe markdown filetype: .*' <<<"$output"
+  grep -qxP 'zsh\tvalue,filetype\t.*' <<<"$output"
+  [ "$("$NVCAT" help -l)" = "$output" ]
+  # The help command's own help.
+  run "$NVCAT" help --help
+  [[ ${lines[0]} == 'nvcat help - '* ]]
+  [ "$output" = "$("$NVCAT" help -h)" ]
+  [ "$output" = "$("$NVCAT" help help)" ]
+}
+
 @test "help: COMMAND --help, COMMAND -h and help COMMAND print the same; an unknown command fails" {
-  for command in completion manpage; do
+  for command in completion manpage help; do
     run --separate-stderr "$NVCAT" "$command" --help
     [ "$status" -eq 0 ] && [ -z "$stderr" ]
     [[ ${lines[0]} == "nvcat $command - "* ]]
@@ -47,7 +80,7 @@ setup() {
   run --separate-stderr "$NVCAT" help nosuch
   [ "$status" -eq 2 ]
   [ -z "$output" ]
-  [[ $stderr == "nvcat: unknown command 'nosuch'"* ]]
+  [[ $stderr == "nvcat: unknown command or topic 'nosuch'"* ]]
   run "$ROOT/nvcat-dispatch" -h
   [ "$status" -eq 0 ]
   [ "$output" = "$("$ROOT/nvcat-dispatch" --help)" ]
@@ -105,13 +138,15 @@ print(nvcat_help.wants_color([], {}, Tty()), nvcat_help.wants_color([], {"NO_COL
 
 @test "help: reads no config, needs no Neovim and imports none of nvcat_cli" {
   printf 'not = [valid toml\n' > "$BATS_TEST_TMPDIR/broken.toml"
-  for arguments in --help 'completion --help' 'help manpage'; do
+  for arguments in --help 'completion --help' 'help manpage' 'help never' 'help markdown' 'help --list'; do
     # shellcheck disable=SC2086
     run --separate-stderr env -i HOME="$BATS_TEST_TMPDIR" PATH=/nonexistent NVCAT_CONFIG="$BATS_TEST_TMPDIR/broken.toml" \
       /usr/bin/python3 -X importtime "$NVCAT" $arguments
     [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
-    [[ $output == nvcat* ]]
-    ! grep -E '\| +(nvcat_cli|msgpack|tomllib|filetypes|argparse)$' <<<"$stderr"
+    [[ $output == nvcat* || $arguments == 'help --list' ]]
+    ignored='filetypes|'
+    [[ $arguments == 'help '[mn-]* ]] && ignored=  # Topics read the filetype tables.
+    ! grep -E "\| +(nvcat_cli|msgpack|tomllib|${ignored}argparse)\$" <<<"$stderr"
   done
   # nvcat_cli answers help too, for code that imports it.
   run --separate-stderr env NVCAT_CONFIG="$BATS_TEST_TMPDIR/broken.toml" python3 -c \
@@ -121,7 +156,8 @@ print(nvcat_help.wants_color([], {}, Tty()), nvcat_help.wants_color([], {"NO_COL
 }
 
 @test "help: every help is fast: a warning above 300 ms, a failure above 2 s" {
-  for arguments in '--help' 'completion --help' 'manpage --help' 'help completion' 'DISPATCH --help'; do
+  for arguments in '--help' 'completion --help' 'manpage --help' 'help completion' 'help --help' 'help never' \
+    'help markdown' 'help --list' 'DISPATCH --help'; do
     command=("$NVCAT")
     [[ $arguments == DISPATCH* ]] && command=("$ROOT/nvcat-dispatch") arguments=${arguments#DISPATCH }
     "${command[@]}" $arguments >/dev/null  # Bytecode first.

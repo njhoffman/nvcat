@@ -1196,26 +1196,11 @@ def output_closed():
 
 
 def list_filetypes():
-  """Print one line per filetype: those with globs of their own in match order (a filetype split over several
-  entries is merged), then those only Neovim's content detection gives, by name. The fourth column has the
-  globs Neovim detects by content ('auto' entries) that can give the filetype."""
-  generated = {id(entry) for entry in filetypes.load(filetypes.GENERATED)}
-  rows, detected = {}, {}
-  for entry in filetypes.ordered():
-    patterns = ([f"*.{extension}" for extension in entry.get("extensions", [])] + entry.get("names", [])
-                + entry.get("paths", []))
-    if entry["filetype"] == filetypes.AUTO:
-      for name in entry["detect"]:
-        detected.setdefault(name, []).extend(patterns)
-      continue
-    table = "regex" if id(entry) in generated else "filetypes.json"
-    globs = rows.setdefault(entry["filetype"], [table, []])[1]
-    globs.extend(glob for glob in patterns if glob not in globs)
-  for name in sorted(detected.keys() - rows.keys()):
-    rows[name] = ["regex", []]
+  """Print one line per filetype, as filetypes.listing() orders them: filetype, table, globs, and the globs
+  Neovim detects by content that can give the filetype."""
   try:
-    for filetype, (table, globs) in rows.items():
-      print(f"{filetype}\t{table}\t{' '.join(globs)}\t{' '.join(detected.get(filetype, []))}")
+    for filetype, (table, globs, detected) in filetypes.listing().items():
+      print(f"{filetype}\t{table}\t{' '.join(globs)}\t{' '.join(detected)}")
     sys.stdout.flush()
   except BrokenPipeError:
     os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

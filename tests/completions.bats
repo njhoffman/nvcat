@@ -83,7 +83,10 @@ bash_complete() {
   [ "$(bash_complete nvcat comp | tr '\n' ' ')" = 'completion completions ' ]
   [ "$(bash_complete nvcat completion b)" = bash ]
   [ "$(bash_complete nvcat manpage nvcat-)" = nvcat-dispatch ]
-  [ "$(bash_complete nvcat help ma)" = manpage ]
+  [ "$(bash_complete nvcat help manp)" = manpage ]
+  [ "$(bash_complete nvcat help neve)" = never ]
+  [ "$(bash_complete nvcat help markdow)" = markdown ]
+  [ "$(bash_complete nvcat hel)" = help ]
   [ "$(bash_complete nvcat --statusline = po)" = powerline ]
   [ -z "$(bash_complete nvcat --statusline po | tr -d '\n')" ]  # Without =, the next word is a file.
   [ "$(bash_complete nvcat --pace = o | tr '\n' ' ')" = 'on off ' ]
@@ -97,8 +100,9 @@ bash_complete() {
   "$NVCAT" completions zsh > "$SCRIPT"
   zsh -n "$SCRIPT"
   run timeout 60 python3 "$HELPERS/zsh_complete.py" "$SCRIPT" 'nvcat --pagi' 'nvcat --paging=al' 'nvcat completions z' \
-    'nvcat --filetype markdow' 'nvcat --hyperlinks ne' 'nvcat completion b' 'nvcat manpage nvcat-d' 'nvcat help man' \
-    'nvcat --statusline=powe' 'nvcat --no-scr' 'nvcat-dispatch --pr'
+    'nvcat --filetype markdow' 'nvcat --hyperlinks ne' 'nvcat completion b' 'nvcat manpage nvcat-d' 'nvcat help manp' \
+    'nvcat --statusline=powe' 'nvcat --no-scr' 'nvcat-dispatch --pr' 'nvcat help neve' 'nvcat help markdow' \
+    'nvcat help --li' 'nvcat --filetype=pytho'
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   echo "$output"
   [[ ${lines[0]} == 'nvcat --paging'* ]]
@@ -112,6 +116,33 @@ bash_complete() {
   [[ ${lines[8]} == 'nvcat --statusline=powerline'* ]]
   [[ ${lines[9]} == 'nvcat --no-scrollbar'* ]]
   [[ ${lines[10]} == 'nvcat-dispatch --print'* ]]
+  [[ ${lines[11]} == 'nvcat help never'* ]]
+  [[ ${lines[12]} == 'nvcat help markdown'* ]]
+  [[ ${lines[13]} == 'nvcat help --list'* ]]
+  [[ ${lines[14]} == 'nvcat --filetype=python'* ]]
+}
+
+@test "completions zsh: values, filetypes and topics with their summaries; commands and switches in groups of their own" {
+  command -v zsh >/dev/null || skip "zsh not installed"
+  "$NVCAT" completions zsh > "$SCRIPT"
+  # _describe and _arguments record each group (tag) and the candidates' descriptions; print them.
+  run timeout 60 zsh -f -c '
+    autoload -Uz compinit && compinit -u -D
+    source "$1"
+    typeset -ga seen
+    _describe() { local entry; for entry in ${(P)4}; do seen+=("tag:$2:$entry"); done; builtin _describe "$@" }
+    _nvcat_operand_help 2>/dev/null
+    _nvcat_value_filetype 2>/dev/null
+    _nvcat_value_statusline 2>/dev/null
+    print -rl -- $seen' _ "$SCRIPT"
+  [[ $output == *"tag:commands:completion:Print a shell completion script"* ]]
+  [[ $output == *"tag:values:auto:Let nvcat decide"* ]]
+  [[ $output == *"tag:filetypes:markdown:The markdown filetype: "* ]]
+  [[ $output != *"tag:values:markdown:"* ]]
+  ! grep -qvE '^tag:(commands|values|filetypes):[^:]+:.' <<<"$output"  # Every item has its description.
+  [[ $output == *"tag:values:default:the file, search count"* ]]
+  # The switches come from _arguments (the options tag), never from the commands' _describe.
+  ! grep -qE "^  local -a commands=.*'-" <(cat "$SCRIPT")
 }
 
 @test "completions zsh: sourcing it before compinit is quiet" {

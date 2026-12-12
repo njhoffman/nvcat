@@ -6,6 +6,26 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-12
+
+### Added
+
+- `nvcat help TOPIC`: a help page (line 1 `nvcat TOPIC - summary`, Usage, Description, Examples) for each value a
+  switch or command takes, saying what it means wherever it is taken (`nvcat help never` covers `--paging`, `--color`
+  and `--hyperlinks`), and for each filetype of the filetype tables (`nvcat help markdown`: its globs, its table, and
+  how to render as it). `nvcat help --list` (`-l`) lists every topic with its kinds and summary, tab-separated. An
+  unknown topic exits 2. `help` is listed among the commands, and `nvcat help --help` describes it.
+- The completions describe every item they offer: the `--statusline` styles, and the filetypes of `--filetype`
+  with their summaries (zsh and fish); `nvcat help` completes the commands, the value topics and the filetype topics,
+  in groups of their own in zsh. fzf-tab previews a value or filetype with its topic page.
+- A TOPICS section in nvcat(1).
+
+### Changed
+
+- Every Examples entry is a whole command starting with `nvcat` (or `nvcat-dispatch`), so fzf-tab can offer it as a
+  completion: `nvcat -c --filetype=diff <(git diff)` replaces the `git diff |` example, and the fzf example moved
+  into the description.
+
 ## [0.46.0] - 2026-12-12
 
 ### Added

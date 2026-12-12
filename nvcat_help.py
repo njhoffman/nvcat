@@ -217,25 +217,51 @@ def command_help(program, command, columns, paint):
   ])
 
 
+LIST_FLAGS = ("-l", "--list")
+
+
 def requested(arguments, program="nvcat"):
-  """The command whose help arguments ask for: None for the program's own help, a Command for a command's; False
-  when they ask for no help. Raises UnknownCommand for help on a command the program lacks."""
+  """What help arguments ask for: None for the program's own help, a Command for a command's, a Topic for a topic
+  page, LIST_FLAGS for the list of topics; False when they ask for no help. Raises UnknownCommand for help on a
+  command or topic the program lacks."""
   program = spec.PROGRAMS[program]
   before = arguments[:arguments.index("--")] if "--" in arguments else list(arguments)
   flags = any(argument in HELP_FLAGS for argument in before)
   if program.commands and before[:1] == ["help"]:
     rest = [argument for argument in before[1:] if argument not in HELP_FLAGS]
+    if rest and rest[0] in LIST_FLAGS:
+      return LIST_FLAGS
     command = program.command(rest[0]) if rest else None
     if not flags and not command and os.path.exists("help"):
       return False  # Files, the first named help, as for a lone `nvcat completion`.
     if not rest:
-      return None
+      return program.command("help") if flags else None
     if command:
       return command
-    raise UnknownCommand(f"unknown command {rest[0]!r} (nvcat --help lists them)")
+    if topic := spec.topic(rest[0]):
+      return topic
+    raise UnknownCommand(f"unknown command or topic {rest[0]!r} (nvcat help --list lists the topics)")
   if not flags:
     return False
   return program.command(before[0]) if before and program.commands else None
+
+
+def topic_help(topic, columns, paint):
+  """A topic's page: line 1 nvcat TOPIC - summary, Usage, Description (a paragraph, then where the word is taken),
+  Examples and See also."""
+  uses = [(use.label, use.text) for use in topic.uses]
+  return join([
+    [f"{paint.heading(f'nvcat {topic.word}')} - {topic.summary}"],
+    section("Usage", [f"  {paint.command(line, 'nvcat')}" for line in topic.usage], paint),
+    section("Description", paragraph(topic.introduction, columns) + table(uses, columns, paint), paint),
+    section("Examples", examples(topic.examples, columns, paint, "nvcat"), paint),
+    section("See also", paragraph(", ".join(topic.see_also), columns), paint),
+  ])
+
+
+def topic_list():
+  """Every topic, one line each: word, kinds (comma-separated) and summary, tab-separated."""
+  return "".join(f"{word}\t{','.join(topic.kinds)}\t{topic.summary}\n" for word, topic in spec.topics().items())
 
 
 def render(arguments, program="nvcat", environ=None, stdout=None):
@@ -243,9 +269,13 @@ def render(arguments, program="nvcat", environ=None, stdout=None):
   command = requested(arguments, program)
   if command is False:
     return None
+  if command is LIST_FLAGS:
+    return topic_list()
   columns, paint = width(environ, stdout), Paint(wants_color(arguments, environ, stdout))
   if command is None:
     return program_help(spec.PROGRAMS[program], columns, paint)
+  if isinstance(command, spec.Topic):
+    return topic_help(command, columns, paint)
   return command_help(spec.PROGRAMS[program], command, columns, paint)
 
 
@@ -308,11 +338,18 @@ def manpage(name="nvcat"):
       if command.description:
         out += [".PP", roff(command.description)]
       for word, text in command.arguments:
-        out += item(bold(word), text)
+        out += item(f"\\fI{roff(word)}\\fR" if word.isupper() else bold(word), text)
+      for switch in command.switches[1:]:
+        out += item(switch_label(switch), switch.description)
       if command.examples:
         out += [".PP", "Examples:"]
         for line, text in command.examples:
           out += item(bold(line), text)
+  if program.commands:
+    out += [".SH TOPICS", roff("nvcat help TOPIC prints a page for each value below and for each filetype of the "
+                               "filetype tables (nvcat --filetypes); nvcat help --list lists them all.")]
+    for word, topic in spec.value_topics().items():
+      out += item(bold(word), topic.summary)
   if program.arguments:
     out.append(".SH ARGUMENTS")
     for word, text in program.arguments:

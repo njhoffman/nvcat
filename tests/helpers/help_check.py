@@ -24,8 +24,8 @@ def problem(text):
   problems.append(text)
 
 
-def helps(columns=80):
-  """(name, arguments, program, text) of every help: each program's and each command's."""
+def helps(columns=80, topics=True):
+  """(name, arguments, program, text) of every help: each program's, each command's and each topic's."""
   environ = {"COLUMNS": str(columns), "NO_COLOR": "1"}
   with open(os.devnull, "w") as nowhere:
     for program in spec.PROGRAMS.values():
@@ -33,6 +33,13 @@ def helps(columns=80):
       for command in program.commands:
         yield (f"{program.name} {command.name}", [command.name, "--help"], program.name,
                nvcat_help.render([command.name, "--help"], program.name, environ, nowhere))
+    if topics:
+      for word in spec.topics():
+        yield f"nvcat {word}", ["help", word], "nvcat", nvcat_help.render(["help", word], "nvcat", environ, nowhere)
+
+
+def is_topic(name):
+  return name.startswith("nvcat ") and spec.NVCAT.command(name.split(" ", 1)[1]) is None
 
 
 def sections(text):
@@ -84,6 +91,8 @@ def layout():
       headings = [line[:-1] for line in lines if re.fullmatch(r"[A-Z][a-z ]*:", line)]
       if headings != sorted(headings, key=ORDER.index) or "Usage" not in headings:
         problem(f"{name}: sections out of order or without Usage: {headings}")
+      if is_topic(name) and not {"Usage", "Description", "Examples"} <= set(headings):
+        problem(f"{name}: a topic page without Usage, Description and Examples: {headings}")
       for index, line in enumerate(lines[2:], 2):
         example = re.match(r"  \S", line) and line in sections(text).get("Examples", [])
         if len(line) > columns and not example:  # An example's command line cannot wrap.
@@ -116,7 +125,7 @@ def layout():
       if name in spec.PROGRAMS and spec.PROGRAMS[name].commands:
         if lines[-1] != f"Run {name} COMMAND --help for details.":
           problem(f"{name}: does not end with the Run line")
-      elif " " in name and parts.get("Switches", [""])[-1] != f"  Global switches: {program} --help":
+      elif " " in name and not is_topic(name) and parts.get("Switches", [""])[-1] != f"  Global switches: {program} --help":
         problem(f"{name}: Switches does not end with the Global switches line")
 
 
@@ -128,6 +137,9 @@ def switches():
     problem(f"parser and help differ: accepted only {sorted(accepted - listed)}, listed only {sorted(listed - accepted)}")
   for name, _, program, text in helps():
     takes = {form for switch in spec.PROGRAMS[program].switches for form in switch.forms}
+    command = spec.PROGRAMS[program].command(name.split(" ")[1]) if " " in name else None
+    if command:
+      takes |= {form for switch in command.switches for form in switch.forms}
     for form in {form for switch in spec.PROGRAMS[program].switches for form in switch.forms}:
       entry = switch_entry(text, form) if " " not in name else []
       if " " not in name and not entry:
@@ -175,6 +187,12 @@ def values():
     if action.choices is not None and list(action.choices) != named:
       problem(f"{switch.forms[0]}: argparse allows {list(action.choices)}, help names {named}")
   for command in spec.NVCAT.commands:
+    if command is spec.HELP_COMMAND:
+      if not re.search(r"_nvcat_operand_help\(\) {\n  local ret=1\n  _nvcat_commands && ret=0\n", scripts["zsh"]):
+        problem("help: zsh does not offer the commands")
+      if any(completions.TOPICS not in scripts[shell] for shell in completions.SHELLS):
+        problem("help: bash or fish does not offer the topics")
+      continue
     with open(os.devnull, "w") as nowhere:
       body = sections(nvcat_help.render([command.name, "--help"], "nvcat", {"NO_COLOR": "1"}, nowhere))["Arguments"]
     listed = [line.split()[0] for line in body if re.match(r"  \S", line)]
@@ -209,7 +227,58 @@ def manpages():
       problem(f"{name}(1): groff: {result.stderr.strip()}")
 
 
-CHECKS = {"layout": layout, "switches": switches, "values": values, "manpages": manpages}
+def topics():
+  """Completion data: every literal word completion offers has a description and a topic page; every filetype of
+  the tables a page; VALUE_TOPICS has no word nothing takes; --list agrees with the pages; every example of every
+  help is a whole command starting with its program, quoted so that it splits as typed."""
+  offered = {}
+  for switch in spec.NVCAT.switches:
+    for word, text in switch.values:
+      if word in switch.words:
+        offered.setdefault(word, []).append(switch.forms[-1])
+        if not text:
+          problem(f"{switch.forms[-1]} {word}: no description for completion")
+  for command in spec.NVCAT.commands:
+    if not command.summary:
+      problem(f"{command.name}: no summary")
+    for word, text in command.operands:
+      offered.setdefault(word, []).append(command.name)
+      if not text:
+        problem(f"{command.name} {word}: no description for completion")
+  for program in spec.PROGRAMS.values():
+    for switch in program.switches + [switch for command in program.commands for switch in command.switches]:
+      if not switch.summary:
+        problem(f"{switch.forms[0]}: no summary for completion")
+  every = spec.topics()
+  for word, takers in offered.items():
+    if word not in every:
+      problem(f"{word} ({', '.join(takers)}): no topic page")
+  for word in set(spec.VALUE_TOPICS) - set(offered):
+    problem(f"VALUE_TOPICS has {word}, which nothing takes")
+  import filetypes
+  for name in filetypes.listing():
+    if name not in every or "filetype" not in every[name].kinds:
+      problem(f"filetype {name}: no topic page")
+  listed = nvcat_help.topic_list().rstrip("\n").split("\n")
+  if [line.split("\t")[0] for line in listed] != list(every):
+    problem("help --list does not list the topics in order")
+  for line in listed:
+    word, kinds, summary = line.split("\t")
+    if summary != every[word].summary or not kinds or set(kinds.split(",")) - {"value", "filetype"}:
+      problem(f"help --list: {line!r}")
+  for name, _, program, text in helps():
+    for line in sections(text).get("Examples", []):
+      if not re.match(r"  \S", line):
+        continue
+      if line.split()[0] != program:
+        problem(f"{name}: an example that does not start with {program}: {line!r}")
+      try:
+        shlex.split(line)
+      except ValueError as error:
+        problem(f"{name}: an example that does not split as typed ({error}): {line!r}")
+
+
+CHECKS = {"layout": layout, "switches": switches, "values": values, "manpages": manpages, "topics": topics}
 
 if __name__ == "__main__":
   CHECKS[sys.argv[1]]()

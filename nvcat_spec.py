@@ -74,6 +74,10 @@ class Switch:
 
 
 HELP = Switch(["-h", "--help"], "Print this help and exit")
+# The statusline styles' descriptions, for help, completion and their topic pages.
+STATUSLINE_TEXT = {"default": "the file, search count, tail, wrap, line and position",
+                   "full": "default with the filetype, size and column",
+                   "powerline": "full in colored blocks with powerline separators", "none": "no status line"}
 WHEN = [("auto", "on a terminal, in fzf previews and in Neovim"), ("always", "also when piped"),
         ("never", "plain text")]
 
@@ -107,7 +111,7 @@ NVCAT_SWITCHES = [
          "'{file}{=}{line}/{lines} {percent}' with the tokens "
          + " ".join(f"{{{token}}}" for token in config.STATUSLINE_TOKENS)
          + ". Alone: default. Alt-s hides it", value="STYLE", optional=True, nargs="?", const="default",
-         values=[(style, "") for style in config.STATUSLINE_STYLES], default="the statusline setting, then default"),
+         values=[(style, STATUSLINE_TEXT[style]) for style in config.STATUSLINE_STYLES], default="the statusline setting, then default"),
   Switch(["--scrollbar", "--no-scrollbar"], "A scrollbar in the nvim pager, or none", flags=["--scrollbar"],
          action="BooleanOptionalAction", default="the scrollbar setting, then none"),
   Switch(["--pace"], "Print to a terminal at a readable pace, RATE visible characters a second, instead of "
@@ -181,10 +185,12 @@ COMPLETION = Command(
   SHELLS,
   [("nvcat completion zsh > ~/.local/share/zsh/site-functions/_nvcat",
     "Save the zsh completion where compinit finds it (just completions does this for each shell)"),
-   ("source <(nvcat completion bash)", "Load the bash completion into the running shell")],
-  description="The script completes the commands, the switches with their values, the filetypes of this "
-  "machine's tables (asked for when you press Tab) and files, for nvcat and nvcat-dispatch. completions is "
-  "another name for it. A lone nvcat completion opens a file of that name if there is one.",
+   ("nvcat completion bash > ~/.local/share/bash-completion/completions/nvcat",
+    "Save the bash completion where bash-completion loads it")],
+  description="The script completes the commands, the switches with their values and the filetypes of this "
+  "machine's tables, each with its summary (asked for when you press Tab), the help topics and files, for nvcat "
+  "and nvcat-dispatch. source <(nvcat completion bash) loads it into the running shell. completions is another "
+  "name for it. A lone nvcat completion opens a file of that name if there is one.",
   aliases=["completions"], see_also=["nvcat manpage"])
 
 MANPAGE = Command(
@@ -198,16 +204,34 @@ MANPAGE = Command(
   "name if there is one.",
   see_also=["nvcat completion"])
 
+HELP_COMMAND = Command(
+  "help", "Print the help of a command, or a topic: a switch value or a filetype",
+  ["nvcat help [COMMAND | TOPIC]", "nvcat help --list"],
+  [("COMMAND", "A command, as nvcat COMMAND --help prints it"),
+   ("TOPIC", "A value a switch or command takes, such as never or zsh, or a filetype of nvcat --filetypes")],
+  [("nvcat help never", "What never means for each switch that takes it"),
+   ("nvcat help markdown", "The globs nvcat renders as markdown, and how"),
+   ("nvcat help completion", "The same as nvcat completion --help"),
+   ("nvcat help --list", "Every topic with its kind and summary")],
+  description="A topic page says what a value means wherever nvcat takes it, with its usage and examples; each "
+  "value completion offers has one, and so has each filetype of this machine's tables. A lone nvcat help prints "
+  "nvcat --help; with a file named help in the directory, nvcat help WORD renders the files unless WORD is a "
+  "command.",
+  see_also=["nvcat --help"])
+HELP_COMMAND.switches = [HELP, Switch(["-l", "--list"], "Print every topic, tab-separated: the topic, its kinds "
+                                      "(value, filetype) and its summary, then exit")]
+HELP_COMMAND.operands = []  # Completion offers the commands and the topics (completions.py).
+
 NVCAT = Program(
   "nvcat", "Print a file as Neovim shows it: a cat, a pager and an fzf preview",
   ["nvcat [switches] [FILE ...]", "nvcat --check [--all]", "nvcat --filetypes", "nvcat COMMAND [ARGUMENT]"],
   NVCAT_SWITCHES,
   [("nvcat README.md", "Render a Markdown file with your theme, paged when it is taller than the terminal"),
-   ("git diff | nvcat -c --filetype=diff", "Render a pipe as a diff, without paging"),
+   ("nvcat -c --filetype=diff <(git diff)", "Render a command's output as a diff, without paging"),
    ("nvcat --columns=80 --lines=24 --start-line=40 README.md", "One 80x24 screen from source line 40, as a preview"),
-   ("fzf --preview 'nvcat-dispatch {}'", "Preview files in fzf, with bat for the filetypes nvcat leaves to it"),
-   ("nvcat --check", "Show the resolved settings, the dependencies, and what is missing")],
-  commands=[COMPLETION, MANPAGE],
+   ("nvcat --check", "Show the resolved settings, the dependencies, and what is missing"),
+   ("nvcat help never", "What never means for each switch that takes it: a help topic")],
+  commands=[COMPLETION, MANPAGE, HELP_COMMAND],
   arguments=[("FILE", "A file or a pipe such as <(command); several print one after another, unpaged"),
              ("-", "stdin, which is also read without a FILE when it is not a terminal")],
   environment=[("NVCAT_CONFIG", "The config file (default: ~/.config/nvcat/config.toml)"),
@@ -220,7 +244,8 @@ NVCAT = Program(
          ("$XDG_RUNTIME_DIR/nvcat", "The preview worker's socket directory")],
   description="nvcat renders a file in an isolated Neovim with your colorscheme or theme, Tree-sitter or regex "
   "syntax, and render-markdown for Markdown, and prints the screen as ANSI text: the complete document, paged on a "
-  "terminal, or one viewport for an fzf preview. A file nvcat cannot render in time, or at all, goes to bat.",
+  "terminal, or one viewport for an fzf preview (fzf --preview 'nvcat-dispatch {}'). A file nvcat cannot render in "
+  "time, or at all, goes to bat.",
   see_also=["nvcat-dispatch(1)", "nvim(1)", "bat(1)", "fzf(1)", "less(1)"])
 
 DISPATCH = Program(
@@ -230,15 +255,15 @@ DISPATCH = Program(
    Switch(["--print"], "Print the filetype nvcat would render FILE as, without rendering; exit 1 when bat takes "
           "it. auto: Neovim detects by content")],
   [("nvcat-dispatch README.md", "Render with nvcat, or with bat for a file bat handles better"),
-   ("nvcat-dispatch --print justfile", "Show the filetype nvcat would use for a justfile"),
-   ("fzf --preview 'nvcat-dispatch {}'", "Preview files in fzf")],
+   ("nvcat-dispatch --print justfile", "Show the filetype nvcat would use for a justfile")],
   arguments=[("FILE", "The file to render"), ("--", "Ends the switches, for a FILE named --print or starting with -")],
   environment=[("NVCAT", "The nvcat command (default: nvcat)"), ("BAT", "The bat command (default: bat)"),
                ("NVCAT_WORKER", "0: render without the preview worker (default: 1)"),
                ("NVCAT_COLOR", "Color in bat's output too (auto, always, never; default: none with NO_COLOR)")],
   description="A fast bash router generated from nvcat's filetype tables and this machine's bat (just dispatch): a "
   "modeline naming one of nvcat's filetypes wins, then the file's name. nvcat renders the complete document without "
-  "paging, within 2 seconds; anything else, and any nvcat error, goes to bat.",
+  "paging, within 2 seconds; anything else, and any nvcat error, goes to bat. It is fzf's previewer in fzf --preview "
+  "'nvcat-dispatch {}'.",
   see_also=["nvcat(1)", "bat(1)", "fzf(1)"])
 
 PROGRAMS = {program.name: program for program in (NVCAT, DISPATCH)}
@@ -301,3 +326,206 @@ def parser():
     target.add_argument(*switch.flags, **keywords)
   result.add_argument("files", metavar="FILE", type=Path, nargs="*")
   return result
+
+
+# Help topics: a page for each literal value that completion offers (nvcat help never), and one for each filetype
+# of this machine's tables (nvcat help markdown). A value's page is built from where the switches and commands
+# above take it, with the summary, introduction and examples below; a filetype's from the filetype tables.
+
+class Use:
+  """One place a topic's word is taken: label (--paging=never), what it means there, and the usage line."""
+
+  def __init__(self, label, text, usage):
+    self.label, self.text, self.usage = label, text, usage
+
+
+class Topic:
+  """A help topic: word, line-1 summary, its kinds (value, filetype), usage lines, the description's paragraph and
+  table of uses, and its examples."""
+
+  def __init__(self, word, summary, kinds, uses, introduction, examples, see_also=("nvcat --help",)):
+    self.word, self.summary, self.kinds, self.uses = word, summary, list(kinds), list(uses)
+    self.introduction, self.examples, self.see_also = introduction, list(examples), list(see_also)
+
+  @property
+  def usage(self):
+    return list(dict.fromkeys(use.usage for use in self.uses))
+
+
+# word: (summary, introduction, examples). Each word is checked against the switches and
+# commands that take it (tests/help.bats): none may lack an entry, and none may be left over.
+VALUE_TOPICS = {
+  "auto": ("Let nvcat decide: a value of --filetype, --paging, --color and more",
+           ("auto leaves the choice to nvcat: by what the output goes to, a terminal, a pipe, an fzf preview or "
+            "Neovim, or by the file."),
+           [("nvcat --paging=auto README.md", "Page README.md only when it is taller than the terminal"),
+            ("nvcat --color=auto README.md | cat", "Plain text, since the output goes to a pipe"),
+            ("nvcat -c --filetype=auto justfile", "Let Neovim detect the filetype; bat takes one nvcat lacks")]),
+  "always": ("Always on: a value of --paging, --color and --hyperlinks",
+             "always turns the behavior on whatever the output goes to, a pipe included.",
+             [("nvcat --color=always README.md | less -R", "Keep the colors through a pipe to less"),
+              ("nvcat --paging=always README.md", "Page README.md even when it fits on the screen")]),
+  "never": ("Always off: a value of --paging, --color and --hyperlinks",
+            "never turns the behavior off, also on a terminal.",
+            [("nvcat --paging=never README.md", "Print README.md without paging, as -c does"),
+             ("nvcat --color=never README.md", "Plain text, also on a terminal"),
+             ("nvcat --hyperlinks=never README.md", "Markdown links as text, without OSC 8 hyperlinks")]),
+  "any": ("Render as Neovim would, leaving to bat what it highlights better",
+          ("--filetype=any renders as without --filetype, and hands bat a file Neovim cannot highlight or bat "
+           "colors better (csv, tsv, gitignore and a few more)."),
+          [("nvcat -c --filetype=any justfile", "Render justfile with Neovim, or with bat when it does better")]),
+  "default": ("The nvim pager's default status line",
+              "The status line at the bottom of the nvim pager when no statusline setting picks another.",
+              [("nvcat --statusline=default README.md", "Page README.md with the default status line")]),
+  "full": ("The nvim pager's status line with the filetype, size and column",
+           "The default status line with the filetype, the size and the cursor's column added.",
+           [("nvcat --statusline=full README.md", "Page README.md with the full status line")]),
+  "powerline": ("The nvim pager's full status line, in powerline blocks",
+                ("The full status line drawn in colored blocks with powerline separators (Nerd Font glyphs; set "
+                 "nerd_font = false for a terminal without them)."),
+                [("nvcat --statusline=powerline README.md", "Page README.md with the powerline status line")]),
+  "none": ("Nothing: no status line, or no fallback renderer",
+           ("none leaves the thing out: the nvim pager's status line, or the fallback to bat once a limit is "
+            "reached, so that nvcat exits 1 without output instead."),
+           [("nvcat --statusline=none README.md", "Page README.md without a status line"),
+            ("nvcat -c --fallback=none --budget=1 README.md", "Exit 1 instead of using bat after a second")]),
+  "on": ("Print at a readable pace, the default rate of --pace",
+         ("--pace=on prints to a terminal at the default rate instead of paging; pipes and fzf previews are not "
+          "paced."),
+         [("nvcat --pace=on README.md", "Print README.md at a readable pace")]),
+  "off": ("No pacing: print at once, the default of --pace",
+          "--pace=off prints without pacing, overriding a pace setting.",
+          [("nvcat --pace=off README.md", "Print or page README.md at once")]),
+  "nvim": ("The built-in Neovim pager, the default of --pager",
+           "nvim pages the document in nvcat's own Neovim, with search, a status line, a scrollbar and --follow.",
+           [("nvcat --pager=nvim README.md", "Page README.md in the built-in Neovim pager")]),
+  "less": ("Page with less -R instead of the built-in Neovim pager",
+           "less pages the rendered text with less -R, keeping its colors.",
+           [("nvcat --pager=less README.md", "Page README.md with less")]),
+  "bat": ("bat renders the input once nvcat reaches a limit, the default",
+          "--fallback=bat hands the input to bat once a size, row, --budget or --timeout limit is reached.",
+          [("nvcat -c --fallback=bat --budget=1 README.md", "Use bat when rendering takes over a second")]),
+  "regex": ("Vim's regex syntax instead of Tree-sitter",
+            "--syntax=regex highlights with Vim's regex syntax only, and renders Markdown without render-markdown.",
+            [("nvcat -c --syntax=regex README.md", "Render README.md with regex syntax, without render-markdown")]),
+  "bash": ("The bash completion script",
+           ("nvcat completion bash prints a completion script for nvcat and nvcat-dispatch for bash-completion or "
+            "~/.bashrc."),
+           [("nvcat completion bash > ~/.local/share/bash-completion/completions/nvcat",
+             "Save it where bash-completion loads it")]),
+  "zsh": ("The zsh completion script",
+          ("nvcat completion zsh prints a _nvcat function for a directory on $fpath, with a description for each "
+           "command, switch, value and filetype."),
+          [("nvcat completion zsh > ~/.local/share/zsh/site-functions/_nvcat", "Save it where compinit finds it")]),
+  "fish": ("The fish completion script",
+           "nvcat completion fish prints a completion script for ~/.config/fish/completions.",
+           [("nvcat completion fish > ~/.config/fish/completions/nvcat.fish", "Save it where fish loads it")]),
+  "nvcat": ("The man page nvcat(1), which nvcat manpage prints",
+            "nvcat manpage nvcat prints nvcat(1) in roff, made from the same description as nvcat --help.",
+            [("nvcat manpage nvcat | man -l -", "Read nvcat(1) without installing it")]),
+  "nvcat-dispatch": ("The man page nvcat-dispatch(1), the fzf preview router's",
+                     "nvcat manpage nvcat-dispatch prints nvcat-dispatch(1) in roff.",
+                     [("nvcat manpage nvcat-dispatch | man -l -", "Read nvcat-dispatch(1) without installing it")]),
+}
+
+
+def value_uses():
+  """{word: [Use]}: every literal value a switch or command of nvcat takes, where it takes it."""
+  uses = {}
+  for switch in NVCAT.switches:
+    long = next((form for form in switch.forms if form.startswith("--")), None)
+    for word, text in switch.values:
+      if word in switch.words:
+        uses.setdefault(word, []).append(Use(f"{long}={word}", text, f"nvcat {long}={word} [FILE ...]"))
+  for command in NVCAT.commands:
+    for word, text in command.operands:
+      if not word.isupper():
+        uses.setdefault(word, []).append(Use(f"{command.name} {word}", text, f"nvcat {command.name} {word}"))
+  return uses
+
+
+def fit(text, limit=70):
+  """text cut at a word to at most limit characters."""
+  if len(text) <= limit:
+    return text
+  return text[:limit + 1].rsplit(" ", 1)[0].rstrip(",:;")
+
+
+def listed(head, items, limit=70):
+  """head and as many of items as fit in limit characters, with "and N more" for the rest."""
+  for count in range(len(items), 0, -1):
+    rest = len(items) - count
+    text = f"{head} {' '.join(items[:count])}" + (f" and {rest} more" if rest else "")
+    if len(text) <= limit:
+      return text
+  return fit(f"{head} {len(items)} globs")
+
+
+def filetype_topic(name, table, globs, detected):
+  where = "filetypes.json" if table == "filetypes.json" else "the generated table (filetypes.regex.json)"
+  if globs:
+    summary = listed(f"The {name} filetype:", globs)
+    text = f"files named {', '.join(globs)}"
+  elif detected:
+    summary = listed(f"The {name} filetype, by Neovim's detection:", detected)
+    text = f"what Neovim detects as {name} by content"
+  else:
+    summary = fit(f"The {name} filetype, by Neovim's detection")
+    text = f"what Neovim detects as {name}"
+  introduction = (f"nvcat renders {text} as {name} ({where}), with Tree-sitter when the language has a highlights "
+                  "query, else Vim's regex syntax; --filetype=" + name + " renders any input as " + name + ".")
+  if detected:
+    introduction += f" Neovim may also detect it by content in {', '.join(detected)}."
+  return Topic(name, summary, ["filetype"],
+               [Use(f"--filetype={name}", f"render as {name}", f"nvcat --filetype={name} [FILE ...]")],
+               introduction,
+               [(f"nvcat -c --filetype={name} -", f"Render what you type or paste as {name} (Ctrl-D ends it)"),
+                (f"nvcat --filetypes | awk '$1 == \"{name}\"'", f"The globs nvcat renders as {name}")],
+               see_also=["nvcat --filetypes", "nvcat help --list"])
+
+
+def value_topics():
+  """{word: Topic} of the values, without the filetype tables."""
+  topics = {}
+  for word, uses in value_uses().items():
+    summary, introduction, examples = VALUE_TOPICS[word]
+    topics[word] = Topic(word, summary, ["value"], uses, introduction, examples)
+  return topics
+
+
+def topics():
+  """{word: Topic} of every topic: the values, then the filetypes. A word that is both (zsh) keeps the value's
+  summary, and its page has the filetype's usage, paragraph and an example too."""
+  import filetypes
+
+  result = value_topics()
+  for name, row in filetypes.listing().items():
+    page = filetype_topic(name, *row)
+    if name in result:
+      value = result[name]
+      value.kinds.append("filetype")
+      value.summary = fit(f"{value.summary}, and the {name} filetype")
+      value.uses += page.uses
+      value.introduction += " " + page.introduction
+      value.examples = (value.examples + page.examples[:1])[:5]
+      value.see_also += [item for item in page.see_also if item not in value.see_also]
+    else:
+      result[name] = page
+  return result
+
+
+def topic(word):
+  """The Topic of word, or None; reads the filetype tables only for a word that is not a value."""
+  if word in VALUE_TOPICS:
+    found = value_topics().get(word)
+    try:
+      import filetypes
+      if found and word in filetypes.listing():
+        return topics()[word]
+    except OSError:
+      pass
+    return found
+  try:
+    return topics().get(word)
+  except OSError:
+    return None

@@ -8,6 +8,16 @@ import nvcat_spec as spec
 
 SHELLS = [name for name, _ in spec.SHELLS]
 FILETYPES = "nvcat --filetypes 2>/dev/null | cut -f1"  # Asked for when completing: the tables are per machine.
+# The help topics with their summaries (nvcat help --list: word, kinds, summary), also asked for when completing.
+TOPICS = "nvcat help --list 2>/dev/null"
+TOPIC_WORDS = TOPICS + " | cut -f1"
+TAB = "\\t"  # awk's tab, between a word and its description for fish.
+
+
+def topic_pairs(kind, separator):
+  """A command printing the topics of kind (value or filetype; None: all) as word, separator, summary."""
+  condition = f"$2 ~ /(^|,){kind}(,|$)/ " if kind else ""
+  return TOPICS + f" | awk -F '\\t' '{condition}{{ print $1 \"{separator}\" $3 }}'"
 
 
 def script(shell):
@@ -51,12 +61,14 @@ def bash():
   commands = " ".join(name for command in nvcat.commands for name in [command.name, *command.aliases])
   operand_cases = []
   for command in nvcat.commands:
+    if command is spec.HELP_COMMAND:
+      continue
     words = " ".join(word for word, _ in command.operands)
     operand_cases.append(f"      {'|'.join([command.name, *command.aliases])})\n"
                          f"        ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W '{words}' -- \"$cur\")\n"
                          "        return\n        ;;")
   names = " ".join(command.name for command in nvcat.commands)
-  operand_cases.append(f"      help)\n        ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W '{names}' -- "
+  operand_cases.append(f"      help)\n        ((COMP_CWORD == 2)) && mapfile -t COMPREPLY < <(compgen -W \"{names} $({TOPIC_WORDS})\" -- "
                        "\"$cur\")\n        return\n        ;;")
   dispatch_switches = " ".join(form for switch in dispatch.switches for form in switch.forms)
   newline = "\n"
@@ -88,7 +100,7 @@ _nvcat() {{
   mapfile -t COMPREPLY < <(compgen -f -- "$cur")
   if ((COMP_CWORD == 1)); then
     local command
-    for command in {commands} help; do
+    for command in {commands}; do
       [[ $command == "$cur"* ]] && COMPREPLY+=("$command")
     done
   fi
@@ -135,8 +147,8 @@ def zsh_value_function(switch):
     lines += [f"  local -a values=({entries})",
               f"  _describe -t values {shlex.quote(switch.value.lower())} values && ret=0"]
   if switch.complete == "filetype":
-    lines += ['  local -a names=(${(f)"$(' + FILETYPES + ')"})',
-              "  _wanted filetypes expl filetype compadd -a names && ret=0"]
+    lines += ['  local -a filetypes=(${(f)"$(' + topic_pairs("filetype", ":") + ')"})',
+              "  _describe -t filetypes filetype filetypes && ret=0"]
   elif switch.complete == "command":
     lines.append("  _command_names -e && ret=0")
   elif switch.complete == "number" and not pairs:
@@ -186,12 +198,27 @@ def zsh():
   sub_cases = []
   for command in nvcat.commands:
     name = command.name.replace("-", "_")
+    if command is spec.HELP_COMMAND:
+      functions += ["_nvcat_command_help() {",
+                    f"  _arguments -s -S {' '.join(zsh_specs(command))} '1: :_nvcat_operand_help'", "}", "",
+                    "# A command, or a topic: the values switches and commands take, then the filetypes.",
+                    "_nvcat_operand_help() {", "  local ret=1", "  _nvcat_commands && ret=0",
+                    "  # One nvcat help --list: word, kinds and summary, tab-separated.",
+                    "  local line",
+                    "  local -a values filetypes fields",
+                    '  for line in ${(f)"$(' + TOPICS + ')"}; do',
+                    "    fields=(\"${(@ps:\\t:)line}\")",
+                    "    [[ ,$fields[2], == *,value,* ]] && values+=(\"${fields[1]//:/\\\\:}:$fields[3]\")",
+                    "    [[ ,$fields[2], == *,filetype,* ]] && filetypes+=(\"${fields[1]//:/\\\\:}:$fields[3]\")",
+                    "  done",
+                    "  _describe -t values 'value topic' values && ret=0",
+                    "  _describe -t filetypes 'filetype topic' filetypes && ret=0", "  return ret", "}", ""]
+      sub_cases.append("      help) _nvcat_command help; return ;;")
+      continue
     functions += [f"_nvcat_command_{name}() {{",
                   f"  _arguments -s -S {' '.join(zsh_specs(command))} '1: :_nvcat_operand_{name}'", "}", "",
                   f"_nvcat_operand_{name}() {{", *zsh_describe("operands", "argument", command.operands), "}", ""]
     sub_cases.append(f"      {'|'.join([command.name, *command.aliases])}) _nvcat_command {name}; return ;;")
-  functions += ["_nvcat_command_help() {", "  _arguments -s -S '1: :_nvcat_commands'", "}", ""]
-  sub_cases.append("      help) _nvcat_command help; return ;;")
   specs = " \\\n    ".join(zsh_specs(nvcat))
   dispatch_specs = " \\\n    ".join(zsh_specs(dispatch))
   newline = "\n"
@@ -260,7 +287,7 @@ def fish_lines(program):
     for word, text in described(switch):
       lines.append(f"complete -c {name} -l {long} -x -a {fish_quote(word)}" + (f" -d {fish_quote(text)}" if text else ""))
     if switch.complete == "filetype":
-      lines.append(f"complete -c {name} -l {long} -x -a {fish_quote(f'({FILETYPES})')}")
+      lines.append(f"complete -c {name} -l {long} -x -a {fish_quote('(' + topic_pairs('filetype', TAB) + ')')}")
     elif switch.complete == "command":
       lines.append(f"complete -c {name} -l {long} -x -a '(__fish_complete_command)'")
   return lines
@@ -275,6 +302,16 @@ def fish():
     lines.append(f"complete -c nvcat -n {first} -a {command.name} -d {fish_quote(command.summary)}")
     names = " ".join([command.name, *command.aliases])
     condition = f"'test (count (commandline -opc)) -eq 2; and contains -- (commandline -opc)[2] {names}'"
+    if command is spec.HELP_COMMAND:
+      for other in nvcat.commands:
+        lines.append(f"complete -c nvcat -n {condition} -f -a {other.name} -d {fish_quote(other.summary)}")
+      lines.append(f"complete -c nvcat -n {condition} -f -a {fish_quote('(' + topic_pairs(None, TAB) + ')')}")
+      for switch in command.switches:
+        parts = [f"complete -c nvcat -n {condition}"]
+        parts += [f"-s {form[1:]}" for form in switch.forms if not form.startswith("--")]
+        parts += [f"-l {form[2:]}" for form in switch.forms if form.startswith("--")]
+        lines.append(" ".join(parts + ["-d", fish_quote(switch.summary)]))
+      continue
     for word, text in command.operands:
       lines.append(f"complete -c nvcat -n {condition} -f -a {fish_quote(word)} -d {fish_quote(text)}")
   lines += fish_lines(nvcat) + fish_lines(spec.DISPATCH)

@@ -254,6 +254,31 @@ def accepted():
   return _cache["accepted"]
 
 
+def listing():
+  """{filetype: (table, globs, detected)} for nvcat --filetypes and the help topics: the filetypes with globs of
+  their own in match order (a filetype split over several entries merged), then those only Neovim's content
+  detection gives, by name. table: filetypes.json or regex; detected: the globs Neovim detects by content ('auto'
+  entries) that can give the filetype."""
+  if "listing" in _cache:
+    return _cache["listing"]
+  generated = {id(entry) for entry in load(GENERATED)}
+  rows, detected = {}, {}
+  for entry in ordered():
+    patterns = ([f"*.{extension}" for extension in entry.get("extensions", [])] + entry.get("names", [])
+                + entry.get("paths", []))
+    if entry["filetype"] == AUTO:
+      for name in entry["detect"]:
+        detected.setdefault(name, []).extend(patterns)
+      continue
+    table = "regex" if id(entry) in generated else "filetypes.json"
+    globs = rows.setdefault(entry["filetype"], [table, []])[1]
+    globs.extend(glob for glob in patterns if glob not in globs)
+  for name in sorted(detected.keys() - rows.keys()):
+    rows[name] = ["regex", []]
+  _cache["listing"] = {name: (table, globs, detected.get(name, [])) for name, (table, globs) in rows.items()}
+  return _cache["listing"]
+
+
 def find(filetype, entries=None):
   for entry in ordered() if entries is None else entries:
     if entry["filetype"] == filetype:
