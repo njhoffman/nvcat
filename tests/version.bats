@@ -73,7 +73,8 @@ setup() {
   grep -q '^from nvcat_cli import command' "$ROOT/nvcat"
   # A run through the entry point leaves nvcat_cli's bytecode in __pycache__ (unless writing it is off).
   [ -n "${PYTHONDONTWRITEBYTECODE-}" ] && skip "PYTHONDONTWRITEBYTECODE is set"
-  rm -f "$ROOT"/__pycache__/nvcat_cli.*.pyc
-  "$ROOT/nvcat" --version >/dev/null
-  compgen -G "$ROOT/__pycache__/nvcat_cli.*.pyc" >/dev/null
+  # In a copy: another run of the suite on this checkout deletes and writes the same file.
+  cp "$ROOT"/{nvcat,VERSION,*.py,*.json} "$BATS_TEST_TMPDIR"
+  "$BATS_TEST_TMPDIR/nvcat" --version >/dev/null
+  compgen -G "$BATS_TEST_TMPDIR/__pycache__/nvcat_cli.*.pyc" >/dev/null
 }
