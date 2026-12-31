@@ -349,6 +349,17 @@ def client_gone(connection):
 
 BLANK = (" ", 0)  # A grid cell: its text and highlight.
 
+# Emoji of several code points: a variation selector, a joiner, a skin tone. Neovim and terminals disagree on their width.
+JOINED = re.compile("[\ufe0f\u200d\U0001f3fb-\U0001f3ff]")
+
+
+def placed(text, width, room):
+  """text, which the terminal may draw narrower or wider than its width columns, with the cursor put back to where it began
+  and moved on by width. Its cells are blanked first, in its colors. room: the columns from it to the end of the row; where
+  it may not fit, wrapping is off meanwhile, as that would move the row."""
+  drawn = f"\x1b7{' ' * width}\x1b8{text}\x1b8\x1b[{width}C"
+  return drawn if 2 * len(text) <= room else f"\x1b[?7l{drawn}\x1b[?7h"
+
 
 class Renderer:
   def __init__(self, executable, paths, temporary, width, height, timeout, timings=None, syntax="auto",
@@ -356,6 +367,7 @@ class Renderer:
     self.timings = timings or Timings()
     self.syntax = syntax
     self.color = color
+    self.terminal = False  # Whether the output goes to a terminal as it is, so that it may move the cursor (placed()).
     # OSC 8 links for cells whose highlight carries a url (Markdown links): false, or the schemes allowed.
     self.hyperlinks = hyperlinks
     self.process = None
@@ -679,7 +691,8 @@ class Renderer:
           break
         end -= 1
       current = link = None
-      for text, highlight in row[:end]:
+      moved = False
+      for column, (text, highlight) in enumerate(row[:end]):
         if not text:
           continue  # Continuation cell of a wide glyph; the glyph itself occupies both columns.
         if highlight != current:
@@ -694,10 +707,15 @@ class Renderer:
             link = url
           output.append(sequences[highlight])
           current = highlight
+        if self.terminal and len(text) > 1 and JOINED.search(text):
+          width = 2 if column + 1 < len(row) and not row[column + 1][0] else 1
+          text = placed(text, width, len(row) - column)
+          moved = True
         output.append(text)
       if link:
         output.append("\x1b]8;;\x1b\\")
-      output.append("\x1b[0m\n")
+      # What a joined emoji drew past its columns, where no text covers it. A full row has none, and would lose its last cell.
+      output.append("\x1b[0m\x1b[K\n" if moved and end < len(row) else "\x1b[0m\n")
     return "".join(output).encode("utf-8")
 
   def sgr(self, attrs):
@@ -1470,6 +1488,7 @@ def run(args, timings):
         try:
           renderer = Renderer(settings["nvim"], paths, temporary, width, lines, args.timeout, timings, args.syntax,
                               links, args.use_color)
+          renderer.terminal = True  # Printed, or not used.
           output, info = renderer.render(path, width, lines, 1, False, filetype)
         except (TimedOut, Unsupported) as error:
           if renderer:
@@ -1498,6 +1517,7 @@ def run(args, timings):
         raise TooLarge(limit)
       renderer = Renderer(settings["nvim"], paths, temporary, width, height, args.timeout, timings, args.syntax,
                           links, args.use_color)
+      renderer.terminal = sys.stdout.isatty() and not wants_pager(args.paging, all_rows)
       if all_rows and not wants_pager(args.paging, all_rows) and not args.pace_rate:
         for part in renderer.complete(path, width, height, filetype, args.budget, streamed=True):
           with timings.phase("write output"):

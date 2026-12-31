@@ -129,3 +129,26 @@ lacks() { [[ $text != *"$1"* ]] || { echo "$name at $width: shows '$1'"; return 
   [[ $output == *$'\e[0;'*';49m'plain* ]]
   [[ $output != *'48;2;'* ]]
 }
+
+@test "on a terminal, the cursor moves past an emoji of several code points; a pipe gets the text alone" {
+  printf 'a❤️b|\n👩‍💻\n🚀 c\n' > "$BATS_TEST_TMPDIR/joined.txt"
+  run --separate-stderr "$NVCAT" --paging=never --columns 40 "$BATS_TEST_TMPDIR/joined.txt"
+  [ "$status" -eq 0 ]
+  [[ $output != *$'\e7'* && $output != *$'\e[K'* ]]
+  run timeout 30 script -qec "'$NVCAT' --paging=never --columns 40 '$BATS_TEST_TMPDIR/joined.txt'" /dev/null </dev/null
+  [ "$status" -eq 0 ]
+  # Blanked, drawn, and on to two columns from its start.
+  [[ ${lines[0]} == *$'a\e7  \e8❤️\e8\e[2Cb|'*$'\e[0m\e[K'* ]] || { printf '%q\n' "${lines[@]}"; return 1; }
+  [[ ${lines[1]} == *$'\e7  \e8👩‍💻\e8\e[2C\e[0m\e[K'* ]] || { printf '%q\n' "${lines[@]}"; return 1; }
+  [[ ${lines[2]} == *'🚀 c'* && ${lines[2]} != *$'\e7'* ]] || { printf '%q\n' "${lines[@]}"; return 1; }
+  # Colors off: no sequence at all.
+  run timeout 30 script -qec "'$NVCAT' --paging=never --color never --columns 40 '$BATS_TEST_TMPDIR/joined.txt'" /dev/null </dev/null
+  [[ $output != *$'\e'* ]]
+}
+
+@test "an emoji of several code points at the end of a row is drawn with wrapping off, and keeps the row's last cell" {
+  { printf 'x%.0s' {1..38}; printf '👩‍💻\n'; } > "$BATS_TEST_TMPDIR/edge.txt"
+  run timeout 30 script -qec "'$NVCAT' --paging=never --columns 40 '$BATS_TEST_TMPDIR/edge.txt'" /dev/null </dev/null
+  [ "$status" -eq 0 ]
+  [[ ${lines[0]} == *$'x\e[?7l\e7  \e8👩‍💻\e8\e[2C\e[?7h\e[0m'* && ${lines[0]} != *$'\e[K'* ]] || { printf '%q\n' "${lines[@]}"; return 1; }
+}
