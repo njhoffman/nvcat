@@ -1302,12 +1302,8 @@ function M.pager(session)
   end
   -- Ctrl-o: quit, and nvcat prints the document as --cat does.
   map("<C-o>", "<Cmd>cquit 100<CR>")
-  -- Ctrl-e: quit, and nvcat opens the file in the editor, then pages it again at this view.
-  map("<C-e>", function()
-    if not document.file or not session.edit or session.edit == vim.NIL then
-      vim.api.nvim_echo({ { "nvcat: nothing to edit: the document came from stdin" } }, false, {})
-      return
-    end
+  -- Write what nvcat is to know when the pager quits: which document is shown, and the view of each.
+  local function report_view()
     save_view()
     local views = {}
     for i, other in ipairs(documents) do
@@ -1316,6 +1312,24 @@ function M.pager(session)
     vim.fn.writefile({ vim.json.encode(vim.tbl_extend("error", document.view, {
       wrap = vim.wo.wrap, index = index, views = views,
     })) }, session.edit)
+  end
+  -- :w: quit, and nvcat prints the document shown, as --cat does. An abbreviation, since Neovim refuses to write a
+  -- readonly buffer before any autocommand could take over. Only for a w alone: not in a search, a range or another command.
+  vim.api.nvim_create_user_command("NvcatPrint", function()
+    if #documents == 1 then
+      vim.cmd("cquit 100")
+    end
+    report_view()
+    vim.cmd("cquit 102")
+  end, { bang = true, desc = "Quit and print the file shown" })
+  vim.cmd([[cnoreabbrev <expr> w getcmdtype() == ":" && getcmdline() ==# "w" ? "NvcatPrint" : "w"]])
+  -- Ctrl-e: quit, and nvcat opens the file in the editor, then pages it again at this view.
+  map("<C-e>", function()
+    if not document.file or not session.edit or session.edit == vim.NIL then
+      vim.api.nvim_echo({ { "nvcat: nothing to edit: the document came from stdin" } }, false, {})
+      return
+    end
+    report_view()
     vim.cmd("cquit 101")
   end)
   if session.follow then

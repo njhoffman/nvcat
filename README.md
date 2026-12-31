@@ -378,7 +378,7 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   the text. There is no 1,000-row limit and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
   never revealed. Keys added on top of Neovim's: `q`, `Ctrl-d` and `Alt-Shift-{` quit, `space`/`f` and `b` page down/up, `u`
   scrolls half a page up, `;` opens the command line as `:` does, `Esc` clears search highlights and `Alt-w` turns wrapping off and on. Keys that would edit
-  the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. `Ctrl-o` quits and prints the document, as `--cat`
+  the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. `Ctrl-o` and `:w` quit and print the document, as `--cat`
   would. `Ctrl-e` opens the file in your editor at the cursor's line (the `editor` config key, by default the `nvim`
   one), and when the editor quits the pager shows the saved file where it was; a document from stdin cannot be edited. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
   smooth scrolling or keys of your own (see [examples/pager-init.lua](examples/pager-init.lua)). `--columns` does not apply: the pager uses the terminal's width. In auto mode,
@@ -394,7 +394,7 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
 
   Several files are buffers of one pager: `L` shows the next and `H` the previous (with a count, that many on), round the
   ends, unless `pager_init` maps those keys itself. A file opens when it is first shown and keeps its place; the status
-  line shows which of how many it is (`󰈢 2/9`). `Ctrl-e` edits the one shown, `Ctrl-o` prints them all, and `Alt-f` follows
+  line shows which of how many it is (`󰈢 2/9`). `Ctrl-e` edits the one shown, `Ctrl-o` prints them all, `:w` the one shown, and `Alt-f` follows
   the one shown while it is shown. An external pager takes one file only, so with `--pager less` or without color several
   files are printed, and `--paging=always` is an error.
 

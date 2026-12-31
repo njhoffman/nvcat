@@ -446,3 +446,17 @@ several_init() {
   NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2' PAGER_STEPS='[[";", "raw::"], ["67\r", "PAGER_BOTTOM"], ["L", "file 2/2"], [";qa!\r", null]]' \
     session steps second.toml "$DOCUMENT"
 }
+
+@test ":w quits and prints the file shown, alone of several, as --cat does" {
+  PAGER_STEPS='[[":w\r", null]]' PAGER_AFTER=PAGER_MIDDLE session steps "$DOCUMENT" --paging=always
+  PAGER_STEPS='[[":w\r", null]]' PAGER_AFTER=PAGER_MIDDLE STDIN_FILE=$DOCUMENT session steps - --paging=always
+  several_init
+  export NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/3'
+  PAGER_DUMP=$PWD/dump PAGER_AFTER=SECOND_FILE PAGER_STEPS='[["L", "file 2/3"], [";w\r", null]]' \
+    session steps third.md "$DOCUMENT" second.toml
+  # After the pager's screen closes: that file's text, with no other's and no heading.
+  run python3 -c 'import sys; print(open(sys.argv[1], "rb").read().rpartition(b"\x1b[?1049l")[2].decode(errors="replace"))' dump
+  [[ $output == *SECOND_FILE* && $output != *THIRD_FILE* && $output != *PAGER_* && $output != *──* ]] || { echo "$output"; return 1; }
+  # A w in a search, or starting another command, is a w.
+  PAGER_STEPS='[["/w\r", null], [":wincmd =\r", null], ["K", "lines=67"], ["q", null]]' session steps third.md "$DOCUMENT" second.toml
+}

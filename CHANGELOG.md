@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-31
+
+### Added
+
+- `:w` in the nvim pager quits and prints the file shown in the terminal, as `nvcat -c FILE` does. With several files
+  it prints that one alone; `Ctrl-o` prints them all.
+
 ## [0.50.0] - 2026-12-31
 
 ### Added

@@ -992,7 +992,7 @@ def require_nvim_version(executable):
 
 
 # Exit statuses of the nvim pager: Ctrl-o (print the document instead) and Ctrl-e (edit the file).
-PAGER_PRINT, PAGER_EDIT = 100, 101
+PAGER_PRINT, PAGER_EDIT, PAGER_PRINT_SHOWN = 100, 101, 102  # Ctrl-o, Ctrl-e, and :w with several files.
 REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the view Ctrl-e leaves.
 
 
@@ -1004,7 +1004,7 @@ def pager_document(name, path, filetype, syntax, file=True):
 
 def page_nvim(executable, paths, temporary, documents, follow=False, view=None, display=None):
   """Open the documents (pager_document()) in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
-  view: where to open ({line, top, wrap, tail, index, views}), as Ctrl-e left it. When the pager exits for Ctrl-e, its
+  view: where to open ({line, top, wrap, tail, index, views}), as Ctrl-e left it. When the pager exits for Ctrl-e or :w, its
   view goes to REPORT. display: {statusline, scrollbar, wrap, nerd_font} for pager_ui.lua."""
   require_nvim_version(executable)
   env = isolated_environment(temporary)
@@ -1021,7 +1021,7 @@ def page_nvim(executable, paths, temporary, documents, follow=False, view=None, 
     process = subprocess.Popen(command, cwd=temporary, env=env, stdin=keyboard)
     register_child(process.pid)
     status = process.wait()
-    if status == PAGER_EDIT and REPORT is not None:
+    if status in (PAGER_EDIT, PAGER_PRINT_SHOWN) and REPORT is not None:
       with open(REPORT, "wb") as report:
         report.write(view_file.read_bytes())
     return status
@@ -1168,7 +1168,9 @@ def several(args):
           restrict_writes(temporary)
           return page_nvim(settings["nvim"], find_paths(settings), temporary, opened, view=getattr(args, "view", None),
                            display=pager_display(args, settings))
-      if code != PAGER_PRINT:
+      if code == PAGER_PRINT_SHOWN and args.view:
+        documents, heading = [documents[args.view["index"] - 1]], None  # As nvcat -c prints that file alone.
+      elif code != PAGER_PRINT:
         return code or status
       args.view, args.paging, args.follow = None, "never", False  # Ctrl-e left where it was, for the next pager.
     code = each_file(args, documents, heading)  # They fit the screen, or Ctrl-o: print them, as --cat does.
@@ -1293,10 +1295,11 @@ def edit_loop(args, settings, paths):
         os.kill(child, signal.SIGTERM)
         os.waitpid(child, 0)  # It stops its Neovim first.
       raise
+    view = json.loads(view) if view else None
     if code != PAGER_EDIT or not view:
       args.timings = None  # The child reported them.
+      args.view = view
       return code
-    view = json.loads(view)
     run_editor([*editor, f"+{view['line']}", "--", str(paths[view["index"] - 1])])
     args.view, args.paging, args.follow = view, "always", view["tail"]
 
