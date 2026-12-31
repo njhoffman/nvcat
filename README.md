@@ -16,7 +16,7 @@ Runtime (`just check`, or `nvcat --check`, verifies these and prints the version
 
 | Dependency | Required | Tested with | Notes |
 |---|---|---|---|
-| Linux with Landlock | yes | kernel 6.17, ABI 7 | x86-64 |
+| Linux with Landlock | yes | kernel 6.17, ABI 7 | x86-64; `sandbox = "optional"` renders without Landlock, with a warning |
 | Python | yes | 3.13.7 | 3.11 or later (`tomllib`); run as `/usr/bin/python3` |
 | msgpack (Python) | yes | 1.0.3 | `apt install python3-msgpack`, or `just deps` (pip, user install) |
 | Neovim | yes | 0.11.7, 0.12.6, 0.12.7, 0.13.0, v0.14.0-dev-5+ga130e44f5a | 0.11 or later; older versions are refused. `tests/nvim-versions` runs the suite on released versions |
@@ -58,7 +58,11 @@ Without a file it finds plugins in lazy.nvim's and the packpath's directories, u
 `~/.local/share/nvim/site` for parsers when present, Neovim's default colorscheme, and render-markdown's
 default options. Point `theme` (a Lua file returning a table with `apply()`, with `lua_path` for its modules)
 or `colorscheme`, and `markdown_options` (your editor's render-markdown config file, or a file returning the
-options) at an editor setup to match its appearance.
+options) at an editor setup to match its appearance. With `NVIM_APPNAME` set, that setup's plugins and parsers come first.
+
+Without a `theme`, the colors suit the terminal's background: nvcat asks the terminal it prints to, then reads `COLORFGBG`, then takes
+it for dark. An fzf preview has no terminal to ask, so with a light one set `background = "light"`. For a terminal without 24-bit
+color, `color_depth = "256"` or `"16"` picks the nearest color of those (in printed output; the nvim pager sees to its own).
 
 ```sh
 nvcat --check        # resolved settings and their sources, versions, warnings; exit 1 if something required is missing
@@ -177,6 +181,11 @@ Switches:
                                screen rows; with --check, compile every
                                installed parser's queries too
   --start-line=N               The first source line of a viewport (default: 1)
+  --highlight-line=N           Highlight source line N. A viewport without
+                               --start-line has it in the middle, and the nvim
+                               pager opens at it
+  -n, --number                 Line numbers of the source, blank on rows that
+                               only the rendering has
   -p WHEN, --paging=WHEN       Page the complete document; auto pages it on a
                                terminal outside fzf and Neovim when it is taller
                                than the screen. Alone: always (auto, always,
@@ -337,7 +346,7 @@ nvcat emits either the **complete document** or one **viewport**:
 
 | | Complete document | Viewport |
 |---|---|---|
-| Chosen by | `--all`; also the default when none of `--lines`, `--start-line` or `$FZF_PREVIEW_LINES` is given | `--lines N`, `--start-line N`, or `$FZF_PREVIEW_LINES` (fzf previews without `--all`) |
+| Chosen by | `--all`; also the default when none of `--lines`, `--start-line` or `$FZF_PREVIEW_LINES` is given | `--lines N`, `--start-line N`, or `$FZF_PREVIEW_LINES` (fzf previews without `--all`); `--highlight-line N` puts line N in the middle |
 | Rows emitted | every screen row of the rendered document; Markdown up to 1,000 | at most the viewport height (`--lines`, else `$FZF_PREVIEW_LINES`, else the terminal height) |
 | Time limit | `--budget` (default 5 s) overall and `--timeout` (default 8 s) per render step, then the bat fallback | `--timeout` per render step, then the bat fallback |
 | Paging | `--paging=auto` pages it when it is taller than the terminal (see [Paging](#paging)) | never paged; `--paging=always` with `--lines` or `--start-line` is an error |
@@ -357,7 +366,8 @@ Scrolling works differently in each mode:
   take more or fewer screen rows than source lines, so stepping `--start-line` by the viewport height does not
   move by exactly one screen.
 - **Jumping to a line in fzf** (for example a grep match): with a viewport, pass the line number as
-  `--start-line {2}` so the match is the first row (see [fzf](#fzf) for splitting a match safely). With the
+  `--highlight-line {2}`, which marks the match and puts it in the middle of the rows as drawn, or as `--start-line {2}` to make it
+  the first row (see [fzf](#fzf) for splitting a match safely). With the
   complete document, fzf's `--preview-window '+{2}'` offset counts screen rows, so it drifts from the source
   line wherever rows wrap or are added.
 
@@ -597,7 +607,7 @@ than `:`, which filenames can contain (`c:d.md` would otherwise become the file 
 
 ```sh
 rg --line-number --with-filename --field-match-separator=$'\t' PATTERN |
-  fzf --delimiter '\t' --preview 'nvcat --start-line {2} -- {1}'
+  fzf --delimiter '\t' --preview 'nvcat --highlight-line {2} -- {1}'
 ```
 
 Names containing a tab or newline cannot be represented as fzf lines this way.
@@ -706,7 +716,8 @@ disabled. The profile loads selected editor settings and parser/query pairs. Aft
 readiness, Python converts the RGB screen grid into ANSI output and closes Neovim.
 
 `readonly.py` restricts filesystem writes with Linux Landlock to the per-run `/tmp/nvcat-*` directory
-(and terminal devices), which is also `TMPDIR` for Neovim and external pagers. A small child forked before
+(and terminal devices), which is also `TMPDIR` for Neovim and external pagers. A Neovim that renders to a pipe or a preview, or
+prints, also has no TCP (Landlock ABI 4) and cannot signal or reach by abstract socket a process outside (ABI 6); the pagers do, for clipboard tools. A small child forked before
 the sandbox removes that directory once nvcat exits, however it exits. The query extension handles C++ fence labels.
 Each invocation starts a new Neovim, except fzf previews with [the worker](#worker-for-fzf-previews) on. Width is limited to 10–500 columns;
 input over 10 MiB and complete Markdown output over 1,000 screen rows fall back to bat (see

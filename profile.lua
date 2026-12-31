@@ -34,6 +34,33 @@ vim.g.loaded_node_provider = 0
 vim.g.loaded_ruby_provider = 0
 vim.g.loaded_perl_provider = 0
 
+-- Put line M.centered in the middle of the screen, or as near to it as the document's ends allow. True when that shows other lines
+-- and they are to be rendered first, a few times at most.
+function M.center()
+  local before = vim.fn.winsaveview().topline
+  vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(0), 0 })
+  vim.cmd("normal! zb")
+  local lowest = vim.fn.winsaveview()
+  vim.api.nvim_win_set_cursor(0, { M.centered, 0 })
+  vim.cmd("normal! zz")
+  if vim.fn.winsaveview().topline > lowest.topline then
+    vim.fn.winrestview({ topline = lowest.topline, topfill = lowest.topfill, lnum = M.centered, col = 0 })
+  end
+  M.centerings = (M.centerings or 0) + 1
+  if vim.fn.winsaveview().topline ~= before and M.centerings <= 4 then
+    M.update("Preview", true)
+    return true
+  end
+  return false
+end
+
+-- Highlight a line of the document (--highlight-line) over whatever colors it has.
+function M.highlight_line(line)
+  vim.api.nvim_buf_set_extmark(0, vim.api.nvim_create_namespace("nvcat_highlight"), line - 1, 0, {
+    end_row = line, hl_group = "NvcatHighlight", hl_eol = true, priority = 20000, strict = false,
+  })
+end
+
 local function notify_ready(win)
   local token = M.token
   if M.update_started then
@@ -52,6 +79,9 @@ local function notify_ready(win)
     local start = lap("queued", scheduled)
     local function finish()
       if token ~= M.token then
+        return
+      end
+      if M.centered and M.center() then -- The rendering above the line has moved it: draw where it is now.
         return
       end
       vim.cmd("redraw")
@@ -553,12 +583,16 @@ function M.setup(channel, paths)
   end
   M.conceal_index = M.index_conceal()
   start = lap("setup: highlighter index", start)
+  if paths.background and vim.o.background ~= paths.background then
+    vim.o.background = paths.background
+  end
   vim.cmd("highlight clear")
   if paths.theme then
     dofile(paths.theme).apply()
   elseif paths.colorscheme then
     vim.cmd.colorscheme(paths.colorscheme)
   end
+  vim.api.nvim_set_hl(0, "NvcatHighlight", { link = "Visual", default = true })
   start = lap("setup: theme", start)
 
   local config = markdown_options(paths.markdown_options)
@@ -832,19 +866,32 @@ function M.reset()
   vim.cmd("silent! %bwipeout!")
 end
 
-function M.open(path, line, token, spec, syntax, viewport)
+function M.open(path, line, token, spec, syntax, viewport, display)
   M.token = token
+  M.centered, M.centerings = nil, nil
   M.page_line = nil
   vim.v.errmsg = ""
   -- A few rows more than the screen: the highlighter asks for one or two past it, and would parse those asynchronously.
-  local unsupported = load(path, spec, syntax, viewport and { math.max(0, line - 2), line + vim.o.lines + 10 } or nil)
+  local unsupported = load(path, spec, syntax, viewport and {
+    math.max(0, line - 2 - (display.center and vim.o.lines or 0)), line + vim.o.lines + 10,
+  } or nil)
   if unsupported then
     return { unsupported = unsupported }
   end
   local last = vim.api.nvim_buf_line_count(0)
   assert(line <= last, "Requested line exceeds document length (" .. last .. ")")
+  vim.wo.number = display.number == true
+  local highlighted = display.highlight ~= vim.NIL and display.highlight or nil
+  if highlighted and highlighted <= last then
+    M.highlight_line(highlighted)
+  end
   vim.api.nvim_win_set_cursor(0, { line, 0 })
   vim.fn.winrestview({ topline = line, leftcol = 0, skipcol = 0 })
+  if display.center then
+    M.centered, M.centerings = line, 4 -- No rendering yet to wait for: only the first guess at the view.
+    M.center()
+    M.centerings = 0
+  end
   -- Not forced: :edit already scheduled render-markdown's forced Initial update, which runs after this returns
   -- and so sees the view set above. A forced update here would run every handler a second time.
   M.update("Preview", false)
@@ -1240,9 +1287,19 @@ function M.pager(session)
     local saved = vim.fn.winsaveview()
     document.view = { line = saved.lnum, top = saved.topline, tail = M.tail ~= nil }
   end
+  if display and display.number then
+    set_window({ number = true })
+  end
+  local highlighted = display and display.highlight ~= vim.NIL and display.highlight or nil
+  if highlighted and highlighted <= vim.api.nvim_buf_line_count(0) then
+    M.highlight_line(highlighted)
+    if not view then
+      vim.api.nvim_win_set_cursor(0, { highlighted, 0 })
+    end
+  end
   if view then -- Back from Ctrl-e's editor: where the pager was.
     vim.wo.wrap = view.wrap
-    if view.numbers then
+    if view.numbers and not (display and display.number) then
       set_numbers(true)
     end
     restore_view(view)

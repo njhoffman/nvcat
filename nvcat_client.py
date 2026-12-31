@@ -23,7 +23,7 @@ def client_variable(name):
   """The variables that decide the config and color. The worker's Neovim runs under the latest client's."""
   if name in ("NVCAT_WORKER", "NVCAT_WORKER_DIR", "NVCAT_WORKER_IDLE", "NVCAT_WORKER_LIMIT", "NVCAT_TEST_SESSION"):
     return False
-  return name.startswith("NVCAT_") or name in ("NO_COLOR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HOME", "PATH")
+  return name.startswith("NVCAT_") or name in ("NO_COLOR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HOME", "PATH", "NVIM_APPNAME", "COLORFGBG")
 
 
 def portable(name, value):
@@ -63,9 +63,11 @@ def start(path):
 
 def request_from(arguments):
   """What the worker needs from nvcat's arguments, or None when any of them is not one it serves. These are the flags
-  of nvcat-dispatch, which previews through the router: --all --paging=never --budget=SECONDS --filetype FILETYPE."""
+  of nvcat-dispatch, which previews through the router: --all --paging=never --budget=SECONDS --filetype FILETYPE, and those
+  for a line of the file: --start-line N --highlight-line N --number."""
   file = filetype = None
-  complete = False
+  complete = number = False
+  lines = {}
   budget = DEFAULT_BUDGET
   remaining = list(arguments)
   while remaining:
@@ -78,6 +80,15 @@ def request_from(arguments):
       complete = True
     elif argument == "--paging=never":
       pass
+    elif argument in ("-n", "--number"):
+      number = True
+    elif argument in ("--start-line", "--highlight-line") or argument.startswith(("--start-line=", "--highlight-line=")):
+      name, equals, value = argument.partition("=")
+      if not equals:
+        value = remaining.pop(0) if remaining else ""
+      if not value.isdecimal() or int(value) < 1:
+        return None
+      lines[name] = int(value)
     elif argument in ("--budget", "--filetype") or argument.startswith(("--budget=", "--filetype=")):
       name, equals, value = argument.partition("=")
       if not equals:
@@ -98,7 +109,10 @@ def request_from(arguments):
   # nvcat decides the rest: stdin, a pipe (its path would be another file in the worker), and a budget that is off or makes no sense.
   if not file or file == "-" or file.startswith(("/dev/fd/", "/proc/self/fd/")) or not 0 < budget < 3600:
     return None
-  return {"path": os.path.abspath(file), "filetype": filetype, "complete": complete, "budget": budget if complete else None}
+  if complete and "--start-line" in lines:  # An error, which nvcat reports.
+    return None
+  return {"number": number, "start": lines.get("--start-line"), "highlight": lines.get("--highlight-line"),
+          "path": os.path.abspath(file), "filetype": filetype, "complete": complete, "budget": budget if complete else None}
 
 
 def receive(connection):

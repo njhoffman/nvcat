@@ -127,6 +127,7 @@ class Worker:
     # As in a preview: use_color() and hyperlinks() read these, and they differ per request only in value.
     os.environ.update(FZF_PREVIEW_COLUMNS=str(COLUMNS), FZF_PREVIEW_LINES=str(LINES))
     settings = config.load()[0]
+    settings["background"] = nvcat.background(settings)
     color = nvcat.use_color(settings["color"])
     links = color and nvcat.hyperlinks(settings["hyperlinks"], nvcat.resolve_pager(settings["pager"]), "auto", False)
     if links:
@@ -184,10 +185,13 @@ class Worker:
       renderer.request("nvim_ui_try_resize", width, max(height, nvcat.MIN_GRID_ROWS))
     # Complete output grows the grid, however it ends, so the next preview sizes it again.
     self.width, self.height = width, None if complete else height
+    highlight, start = request.get("highlight"), request.get("start")
+    center = bool(highlight) and not start and not complete
+    renderer.display = {"number": request.get("number", False), "highlight": highlight, "center": center}
     renderer.watch = connection
     warnings = io.StringIO()
     with contextlib.redirect_stderr(warnings):
-      output, _ = renderer.render(path, width, height, 1, complete, filetype, request.get("budget"))
+      output, _ = renderer.render(path, width, height, highlight if center else start or 1, complete, filetype, request.get("budget"))
     if warnings.getvalue():  # nvcat prints these to the user, so let it.
       raise nvcat.Unsupported("warnings")
     return output
@@ -271,7 +275,11 @@ def serve(path):
   signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
   signal.signal(signal.SIGHUP, signal.SIG_IGN)
   with nvcat.run_directory() as temporary:
-    nvcat.restrict_writes(temporary)
+    try:
+      settings = config.load()[0]
+    except config.ConfigError:  # Which a request meets again, and nvcat then reports.
+      settings = {"sandbox": "required"}
+    nvcat.confine(temporary, settings, isolated=True)
     worker = Worker(temporary)
     try:
       # Ready before the next preview. Whatever fails here, a request meets again, and nvcat then reports it.

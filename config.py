@@ -27,6 +27,9 @@ KEYS = {
                          "(optional; for smooth scrolling and your own keys)"),
   "hyperlinks": ("string", "OSC 8 hyperlinks for Markdown links: auto, always or never"),
   "link_schemes": ("words", "URL schemes that become hyperlinks, a list or separated by spaces or commas, or all"),
+  "background": ("string", "The background the default colors and a colorscheme are for: auto, dark or light"),
+  "color_depth": ("string", "Colors in the output: 24bit, 256 or 16, for terminals without 24-bit color"),
+  "sandbox": ("string", "Where the kernel has no Landlock: required (refuse to render) or optional (warn and go on)"),
   "color": ("string", "Color in the output: auto, always or never (unset: NO_COLOR, then always)"),
   "pace": ("string", "Print to a terminal at a readable pace: on, off, or visible characters per second"),
   "statusline": ("string", "Status line in the nvim pager: default, full, powerline, none, or a format of {tokens}"),
@@ -70,10 +73,15 @@ def find_plugin(dirs, name):
 
 def defaults():
   data = xdg("XDG_DATA_HOME", ".local/share")
+  # The Neovim setup that NVIM_APPNAME names comes first, then the usual one, which has what the other lacks.
+  homes = [data / name for name in dict.fromkeys([os.environ.get("NVIM_APPNAME") or "nvim", "nvim"])]
   return {
     "nvim": shutil.which("nvim"),
-    "plugin_dirs": [data / "nvim/lazy", data / "nvim/site/pack/*/start", data / "nvim/site/pack/*/opt"],
-    "parser_dir": data / "nvim/site",
+    "plugin_dirs": [home / place for home in homes for place in ("lazy", "site/pack/*/start", "site/pack/*/opt")],
+    "parser_dir": next((home / "site" for home in homes if (home / "site/parser").is_dir()), data / "nvim/site"),
+    "background": "auto",
+    "color_depth": "24bit",
+    "sandbox": "required",
     "pager": "nvim",
     "hyperlinks": "auto",
     "statusline": "default",
@@ -84,6 +92,9 @@ def defaults():
   }
 
 
+# The values of the keys that take one of a few words.
+CHOICES = {"hyperlinks": ["auto", "always", "never"], "color": ["auto", "always", "never"], "background": ["auto", "dark", "light"],
+           "color_depth": ["24bit", "256", "16"], "sandbox": ["required", "optional"]}
 DEFAULT_LINK_SCHEMES = ["http", "https", "mailto"]
 # The nvim pager's status line: its styles, and the tokens of a format of one's own (as pager_ui.lua fills them).
 STATUSLINE_STYLES = ["default", "full", "powerline", "none"]
@@ -192,10 +203,9 @@ def problems(settings):
   render_markdown = settings["render_markdown"]
   if not render_markdown or not (render_markdown / "lua/render-markdown").is_dir():
     errors.append("render-markdown.nvim not found (set render_markdown, or install it under plugin_dirs)")
-  if settings["hyperlinks"] not in (None, "auto", "always", "never"):
-    errors.append(f"hyperlinks: {settings['hyperlinks']!r} is not auto, always or never")
-  if settings["color"] not in (None, "auto", "always", "never"):
-    errors.append(f"color: {settings['color']!r} is not auto, always or never")
+  for key, words in CHOICES.items():
+    if settings[key] is not None and settings[key] not in words:
+      errors.append(f"{key}: {settings[key]!r} is not {', '.join(words[:-1])} or {words[-1]}")
   for scheme in settings["link_schemes"] or []:
     if not re.fullmatch(r"[a-z][a-z0-9+.-]*", scheme):
       errors.append(f"link_schemes: {scheme!r} is not a URL scheme")
@@ -228,6 +238,8 @@ def runtime_paths(settings):
     "pager_init": existing("pager_init"),
     "link_schemes": settings["link_schemes"] or DEFAULT_LINK_SCHEMES,
     "colorscheme": settings["colorscheme"],
+    "background": settings["background"] if settings["background"] != "auto" else None,
+    "color_depth": settings["color_depth"],
     "markdown_options": existing("markdown_options"),
   }
   # Unset keys are dropped: msgpack nil arrives in Lua as vim.NIL, which is truthy.

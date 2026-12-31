@@ -97,7 +97,10 @@ NVCAT_SWITCHES = [
   Switch(["--all"], f"Print the complete document, Markdown up to {MAX_ROWS} screen rows; with --check, compile "
          "every installed parser's queries too", group="mode", action="store_true"),
   Switch(["--start-line"], "The first source line of a viewport", value="N", complete="number", default=1,
-         initial=1, type="positive"),
+         type="positive"),
+  Switch(["--highlight-line"], "Highlight source line N. A viewport without --start-line has it in the middle, and the nvim pager opens "
+         "at it", value="N", complete="number", type="positive"),
+  Switch(["-n", "--number"], "Line numbers of the source, blank on rows that only the rendering has", action="store_true"),
   Switch(["-p", "--paging"], "Page the complete document; auto pages it on a terminal outside fzf and Neovim when "
          "it is taller than the screen. Alone: always", value="WHEN", optional=True, nargs="?", const="always",
          choices=["auto", "always", "never"],

@@ -8,6 +8,7 @@ import time
 STARTED = time.monotonic_ns()  # Before the other imports, so --timings can report their cost.
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -21,6 +22,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import termios
+import tty
 
 try:
   import msgpack
@@ -160,6 +163,20 @@ class Timings:
 RPC_PHASE = "rpc handling (python)"
 
 
+NO_LANDLOCK = ("this kernel or container has no Landlock, which keeps a render from writing files; sandbox = \"optional\" renders "
+               "without it")
+
+
+def confine(temporary, settings, isolated=False):
+  """restrict_writes(), or what the sandbox setting says where there is no Landlock."""
+  try:
+    restrict_writes(temporary, isolated)
+  except OSError as error:
+    if settings["sandbox"] != "optional":
+      raise PreviewError(NO_LANDLOCK) from error
+    print("nvcat: warning: no Landlock here: rendering without the write sandbox", file=sys.stderr)
+
+
 def find_paths(settings=None):
   """Resolve the configured dependencies for profile.lua, or raise PreviewError naming what is missing."""
   try:
@@ -223,7 +240,12 @@ def check(installed=False):
     print(f"  landlock         ABI {landlock_abi()}")
   except OSError as error:
     print(f"  landlock         unavailable: {error}")
+    confined = False
+  else:
+    confined = True
   errors, warnings = config.problems(settings)
+  if not confined:
+    (warnings if settings["sandbox"] == "optional" else errors).append(NO_LANDLOCK)
   problem = dispatch_problem()
   if problem:
     warnings.append(problem)
@@ -367,6 +389,32 @@ def placed(text, width, room):
   return drawn if 2 * len(text) <= room else f"\x1b[?7l{drawn}\x1b[?7h"
 
 
+CUBE = (0, 95, 135, 175, 215, 255)
+# xterm's palette: the 16 colors, which many terminals change; the 6x6x6 cube; the grays.
+PALETTE = [(0, 0, 0), (205, 0, 0), (0, 205, 0), (205, 205, 0), (0, 0, 238), (205, 0, 205), (0, 205, 205), (229, 229, 229),
+           (127, 127, 127), (255, 0, 0), (0, 255, 0), (255, 255, 0), (92, 92, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255),
+           *((r, g, b) for r in CUBE for g in CUBE for b in CUBE), *((gray, gray, gray) for gray in range(8, 239, 10))]
+
+
+@functools.lru_cache(maxsize=None)
+def nearest_color(color, depth):
+  """The number of the palette's color closest to a 24-bit one; of 256, never one of the first 16."""
+  red, green, blue = color >> 16 & 255, color >> 8 & 255, color & 255
+  return min(range(16) if depth == "16" else range(16, 256),
+             key=lambda number: 2 * (PALETTE[number][0] - red) ** 2 + 4 * (PALETTE[number][1] - green) ** 2
+             + 3 * (PALETTE[number][2] - blue) ** 2)
+
+
+def color_code(color, depth, code):
+  """The SGR parameters for a color. code: 38 for the foreground, 48 for the background."""
+  if depth == "24bit":
+    return f"{code};2;{color >> 16 & 255};{color >> 8 & 255};{color & 255}"
+  number = nearest_color(color, depth)
+  if depth == "256":
+    return f"{code};5;{number}"
+  return str(code - 8 + number if number < 8 else code + 52 + number - 8)
+
+
 class Renderer:
   def __init__(self, executable, paths, temporary, width, height, timeout, timings=None, syntax="auto",
                hyperlinks=True, color=True):
@@ -375,6 +423,8 @@ class Renderer:
     self.timings = timings or Timings()
     self.syntax = syntax
     self.color = color
+    self.depth = paths.get("color_depth", "24bit")
+    self.display = {}  # What to show besides the document: number, highlight (a line), center (that line in the viewport).
     self.terminal = False  # Whether the output goes to a terminal as it is, so that it may move the cursor (placed()).
     # OSC 8 links for cells whose highlight carries a url (Markdown links): false, or the schemes allowed.
     self.hyperlinks = hyperlinks
@@ -544,7 +594,7 @@ class Renderer:
     self.token += 1
     with self.timings.phase("open"):
       opened = self.request("nvim_exec_lua", "return nvcat.open(...)",
-                            [str(path), start_line, self.token, filetype, self.syntax, rows_only])
+                            [str(path), start_line, self.token, filetype, self.syntax, rows_only, self.display])
     if isinstance(opened, dict) and "unsupported" in opened:
       raise Unsupported(f"Neovim detected {opened['unsupported'] or 'no filetype'}, which nvcat does not "
                         f"render with --filetype {filetype['name']}")
@@ -745,17 +795,18 @@ class Renderer:
       codes.append(style)
       special = attrs.get("special", -1)
       if special >= 0:
-        codes.append(f"58:2::{special >> 16 & 255}:{special >> 8 & 255}:{special & 255}")
+        codes.append(f"58:2::{special >> 16 & 255}:{special >> 8 & 255}:{special & 255}" if self.depth == "24bit"
+                     else f"58:5:{nearest_color(special, self.depth)}")
     foreground = attrs.get("foreground", self.defaults[0])
     if foreground >= 0:
-      codes.append(f"38;2;{foreground >> 16 & 255};{foreground >> 8 & 255};{foreground & 255}")
+      codes.append(color_code(foreground, self.depth, 38))
     else:
       codes.append("39")
     background = attrs.get("background")
     if background is None or background < 0:
       codes.append("49")
     else:
-      codes.append(f"48;2;{background >> 16 & 255};{background >> 8 & 255};{background & 255}")
+      codes.append(color_code(background, self.depth, 48))
     return "\x1b[" + ";".join(codes) + "m"
 
   def close(self):
@@ -831,7 +882,8 @@ def resolve_filetype(name, path):
   return {"filetype": entry["filetype"], "lang": entry.get("lang", entry["filetype"])}
 
 
-def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False, rest=None):
+def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False, rest=None, depth="24bit",
+                 number=False, highlight=None):
   """Yield bat's rendering of path in whole lines, as it comes, without the file's own escape sequences; with height, only the
   viewport of that many rows from start_line. named: the filetype does not come from the path, so bat has to be told it, if
   it knows it. rest: a descriptor with what follows path's content, for input too long to copy to a file first."""
@@ -840,6 +892,13 @@ def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, n
   if filetypes.bat_strips_ansi():
     # bat copies the file through unfiltered with no color and no decorations; --style=plain still shows none.
     command += ["--strip-ansi=always", "--decorations=always"]
+  if highlight:
+    command.append(f"--highlight-line={highlight}")
+  environment = dict(os.environ)
+  if depth != "24bit":
+    environment.pop("COLORTERM", None)  # bat then keeps to 256 colors.
+  if depth == "16":
+    command.append("--theme=ansi")
   if filetype == "markdown":
     command.append("--language=markdown")
   elif named and filetype and not subprocess.run(["bat", f"--language={filetype}", "--", os.devnull], capture_output=True).returncode:
@@ -847,10 +906,11 @@ def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, n
   if height:
     command.append(f"--line-range={start_line}:{start_line + height - 1}")
   command += ["--", str(path) if rest is None else "-"]
-  bat = subprocess.Popen(command, stdin=None if rest is None else subprocess.PIPE, stdout=subprocess.PIPE)
+  bat = subprocess.Popen(command, env=environment, stdin=None if rest is None else subprocess.PIPE, stdout=subprocess.PIPE)
   if rest is not None:
     in_background(feed, os.dup(bat.stdin.fileno()), path, rest)
     bat.stdin.close()
+  line = start_line if height else 1
   unsafe, rows, pending = UNSAFE_COLORED if color else UNSAFE_PLAIN, 0, []
   try:
     while height is None or rows < height:
@@ -867,6 +927,10 @@ def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, n
       if height:
         text = b"".join(text.splitlines(keepends=True)[:height - rows])
         rows += text.count(b"\n")
+      if text and number:  # Not by bat, whose own config can keep its numbers off. Each row is a line, as nothing wraps.
+        lines = text.splitlines(keepends=True)
+        text = b"".join(b"%3d %s" % item for item in enumerate(lines, line))
+        line += len(lines)
       if text:
         yield text
       if not chunk:
@@ -1290,13 +1354,15 @@ def main():
   args.fzf_columns = environment_number(parser, "FZF_PREVIEW_COLUMNS")
   args.fzf_lines = environment_number(parser, "FZF_PREVIEW_LINES")
   if len(args.files) > 1 and not args.check:
-    if args.follow:
-      parser.error("--follow takes one file")
+    if args.follow or args.highlight_line:
+      parser.error(f"{'--follow' if args.follow else '--highlight-line'} takes one file")
     status = several(args)
     if status is not None:
       return status
     timings = Timings()  # A child, with one file.
   args.file = args.files[0] if args.files else None
+  args.centered = bool(args.highlight_line) and args.start_line is None
+  args.start_line = args.start_line or 1
   try:
     return run(args, timings)
   finally:
@@ -1310,8 +1376,8 @@ def several(args):
   settings = load_settings(args)
   pager = resolve_pager(args.pager or settings["pager"])
   color = use_color(args.color or settings["color"])
-  complete = args.all or (args.lines is None and not args.fzf_lines and args.start_line == 1)
-  if args.paging == "always" and (args.lines is not None or args.start_line != 1):
+  complete = args.all or (args.lines is None and not args.fzf_lines and args.start_line in (None, 1))
+  if args.paging == "always" and (args.lines is not None or args.start_line not in (None, 1)):
     raise PreviewError(PAGING_VIEWPORT)
   paced = pace_rate(args, settings["pace"])
   terminal = sys.stdout.isatty()
@@ -1355,7 +1421,7 @@ def several(args):
       code = edit_loop(args, settings, [document["name"] for document in opened])
       if code is None:
         with run_directory() as temporary:
-          restrict_writes(temporary)
+          confine(temporary, settings)
           return page_nvim(settings["nvim"], find_paths(settings), temporary, opened, view=getattr(args, "view", None),
                            display=pager_display(args, settings))
       if code == PAGER_PRINT_SHOWN and args.view:
@@ -1487,6 +1553,8 @@ def pager_display(args, settings):
     "scrollbar": args.scrollbar if args.scrollbar is not None else bool(settings["scrollbar"]),
     "wrap": settings["wrap"] is not False,
     "nerd_font": settings["nerd_font"] is not False,
+    "number": args.number,
+    "highlight": args.highlight_line,
   }
 
 
@@ -1584,6 +1652,54 @@ def emit_timings(form, timings):
   sys.stderr.flush()
 
 
+def terminal_background(seconds=0.5):
+  """"dark" or "light" as the terminal's own background is, or None when it does not say."""
+  try:
+    terminal = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+  except OSError:
+    return None
+  try:
+    if os.tcgetpgrp(terminal) != os.getpgrp():  # A background job, which the terminal would stop.
+      return None
+    before = termios.tcgetattr(terminal)
+    try:
+      tty.setcbreak(terminal, termios.TCSADRAIN)
+      # The second question is one that every terminal answers, so that one without an answer to the first costs no wait.
+      os.write(terminal, b"\x1b]11;?\x1b\\\x1b[c")
+      answer, deadline = b"", time.monotonic() + seconds
+      while not re.search(rb"\x1b\[\?[0-9;]*c", answer):
+        if not select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
+          break
+        answer += os.read(terminal, 256)
+    finally:
+      termios.tcsetattr(terminal, termios.TCSADRAIN, before)
+  except (OSError, termios.error):
+    return None
+  finally:
+    os.close(terminal)
+  found = re.search(rb"\x1b\]11;rgba?:([0-9a-fA-F]+)/([0-9a-fA-F]+)/([0-9a-fA-F]+)", answer)
+  if not found:
+    return None
+  red, green, blue = (int(part, 16) / (16 ** len(part) - 1) for part in found.groups())
+  return "light" if 0.299 * red + 0.587 * green + 0.114 * blue > 0.5 else "dark"
+
+
+BACKGROUND = None  # What the terminal said, for the processes forked after it did.
+
+
+def background(settings):
+  """The background setting, with auto resolved: the terminal's, where the output goes to one, then COLORFGBG's, then dark. A theme file
+  sets its own colors, so with one auto asks nothing and changes nothing."""
+  global BACKGROUND
+  if settings["background"] not in (None, "auto") or settings["theme"]:
+    return settings["background"]
+  if BACKGROUND is None and sys.stdout.isatty():
+    BACKGROUND = terminal_background()
+  # "foreground;background", numbers of the 16 colors, as rxvt and Konsole set it.
+  number = os.environ.get("COLORFGBG", "").rpartition(";")[2]
+  return BACKGROUND or ("light" if number in ("7", "9", "10", "11", "12", "13", "14", "15") else "dark")
+
+
 PAGING_VIEWPORT = "--paging=always pages the complete document; remove --lines and --start-line"
 
 
@@ -1594,6 +1710,7 @@ def load_settings(args):
     raise PreviewError(str(error)) from error
   if args.nvim:
     settings["nvim"] = args.nvim
+  settings["background"] = background(settings)
   return settings
 
 
@@ -1623,6 +1740,11 @@ def run(args, timings):
       raise PreviewError(PAGING_VIEWPORT)
     all_rows = True
   args.use_color = use_color(args.color or settings["color"])
+  args.color_depth = settings["color_depth"]
+  shown = {"number": args.number, "highlight": args.highlight_line, "center": args.centered and not all_rows}
+  if shown["center"]:
+    args.start_line = args.highlight_line
+  first_line = max(1, args.start_line - height // 2) if shown["center"] else args.start_line  # Of bat's viewport.
   links = args.use_color and hyperlinks(args.hyperlinks or settings["hyperlinks"], pager, args.paging, all_rows)
   if links:
     links = settings["link_schemes"] or config.DEFAULT_LINK_SCHEMES
@@ -1673,7 +1795,7 @@ def run(args, timings):
       if not sys.stdout.isatty():
         raise PreviewError("--follow needs a terminal on stdout")
       # The pager has no grid or row limits, and a followed log may grow past MAX_BYTES.
-      restrict_writes(temporary)
+      confine(temporary, settings)
       timings.facts["pager"] = "nvim (not timed)"
       status = page_nvim(settings["nvim"], paths, temporary, [document], follow=True, view=view, display=display)
       if status != PAGER_PRINT:
@@ -1682,13 +1804,13 @@ def run(args, timings):
     size = path.stat().st_size
     if size > MAX_BYTES:
       error = TooLarge(oversized(size) if rest is None else f"input is over the {MAX_BYTES // 1048576} MiB limit")
-      output = fall_back(error, args, path, width, filetype, viewport, timings, rest=rest)
+      output = fall_back(error, args, path, width, filetype, viewport, timings, first_line, rest=rest)
       return emit(output, args, all_rows, pager, timings, temporary, fallback=True)
     if is_binary(path):  # Neovim would show the raw control bytes; bat prints a notice instead.
-      output = fall_back(TooLarge(BINARY), args, path, width, filetype, viewport, timings)
+      output = fall_back(TooLarge(BINARY), args, path, width, filetype, viewport, timings, first_line)
       return emit(output, args, all_rows, pager, timings, temporary, fallback=True)
     if pager == "nvim" and wants_pager(args.paging, all_rows) and sys.stdout.isatty():
-      restrict_writes(temporary)
+      confine(temporary, settings)
       lines = min(terminal.lines, MAX_ROWS)
       # Four times the screen's lines: a Markdown document that hides three quarters of them opens the pager needlessly.
       if auto or (args.paging == "auto" and not taller(path, filetype, lines, margin=4)):
@@ -1698,7 +1820,7 @@ def run(args, timings):
         try:
           renderer = Renderer(settings["nvim"], paths, temporary, width, lines, args.timeout, timings, args.syntax,
                               links, args.use_color)
-          renderer.terminal = True  # Printed, or not used.
+          renderer.terminal, renderer.display = True, shown  # Printed, or not used.
           output, info = renderer.render(path, width, lines, 1, False, filetype)
         except TooLarge as error:
           if renderer:
@@ -1719,7 +1841,7 @@ def run(args, timings):
       args.paging = "never"  # Ctrl-o: print the document, as --cat does.
     if all_rows:
       height = complete_height(path, height, filetype)
-    restrict_writes(temporary)
+    confine(temporary, settings, isolated=not wants_pager(args.paging, all_rows))
     renderer = None
     fallback = printed = False
     try:
@@ -1727,6 +1849,7 @@ def run(args, timings):
         raise TooLarge(limit)
       renderer = Renderer(settings["nvim"], paths, temporary, width, height, args.timeout, timings, args.syntax,
                           links, args.use_color)
+      renderer.display = shown
       renderer.terminal = sys.stdout.isatty() and not wants_pager(args.paging, all_rows)
       if all_rows and not wants_pager(args.paging, all_rows) and not args.pace_rate:
         for part in renderer.complete(path, width, height, filetype, args.budget, streamed=True):
@@ -1743,7 +1866,7 @@ def run(args, timings):
         raise
       if renderer:
         renderer.close()
-      output = fall_back(error, args, path, width, filetype, viewport, timings, args.start_line)
+      output = fall_back(error, args, path, width, filetype, viewport, timings, first_line)
       fallback = True
     finally:
       if renderer:
@@ -1792,7 +1915,7 @@ def fall_back(error, args, path, width, filetype, viewport, timings, start_line=
     printed = False
     try:
       for chunk in fallback_bat(path, width, (filetype or {}).get("filetype"), start_line, viewport, args.use_color,
-                                named=args.filetype or str(args.file) == "-" or is_pipe(args.file), rest=rest):
+                                depth=args.color_depth, number=args.number, highlight=args.highlight_line, named=args.filetype or str(args.file) == "-" or is_pipe(args.file), rest=rest):
         yield chunk
         printed = True
     except subprocess.CalledProcessError as failure:

@@ -39,6 +39,17 @@
 # override this; nvcat-dispatch's bat branch reads only those two and NO_COLOR, not this file.
 # color = "auto"
 
+# The background that the default colors, or a colorscheme that has both, are for: dark, light, or auto, which asks the terminal and
+# then reads COLORFGBG. fzf previews cannot ask, so set it for a light terminal. A theme file sets its own. Default: auto.
+# background = "light"
+
+# Colors in printed output, for a terminal without 24-bit color: 24bit, 256 or 16. Default: 24bit.
+# color_depth = "256"
+
+# Where the kernel or a container has no Landlock: required refuses to render, optional warns and renders without the write
+# sandbox. Default: required.
+# sandbox = "optional"
+
 # OSC 8 hyperlinks for Markdown links (clickable in terminals that support them). auto turns them off when
 # a pager command other than less may show the output; NVCAT_HYPERLINKS and --hyperlinks override.
 # Default: auto.
