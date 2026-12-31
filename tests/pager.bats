@@ -265,7 +265,7 @@ printf 'EDITED_LINE\n' >> "$3"
 SH
   chmod +x "$BATS_TEST_TMPDIR/editor"
   export EDITOR_ARGS=$BATS_TEST_TMPDIR/args NVCAT_EDITOR="$BATS_TEST_TMPDIR/editor"
-  PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["\u0005", "item 47"], ["G", "EDITED_LINE"], ["q", null]]' \
+  PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["\u0005", "item 47"], ["G", "seen:EDITED_LINE"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always
   [ "$(cat "$EDITOR_ARGS")" = "+67 -- $DOCUMENT" ]
   # Twice, with Ctrl-o last: each pager is a new one, and Ctrl-o still prints.

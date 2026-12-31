@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.55.1] - 2026-12-31
+
+### Fixed
+
+- The test for `Ctrl-e` in the pager no longer fails when the reopened pager is drawn before the next key (it failed CI on
+  Neovim 0.12.6). nvcat itself is unchanged.
+
 ## [0.55.0] - 2026-12-31
 
 ### Added

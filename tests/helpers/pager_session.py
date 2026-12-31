@@ -15,7 +15,8 @@ first line), PAGER_MIDDLE, and PAGER_BOTTOM (on the last line). Scenarios:
   yank    yy reaches the clipboard, "ayy does not; q exits 0
   shows   the screen shows the text in $PAGER_EXPECT (from a pager_init, say); q exits 0
   steps   after the first screen (the text in $PAGER_FIRST, default PAGER_TOP, or "raw:..."), presses the keys of each [keys, text] pair in the JSON list $PAGER_STEPS and waits
-          for its text (null: for the screen to settle; "raw:..." for bytes, escapes included); then expects exit status $PAGER_STATUS (default 0)
+          for its text (null: for the screen to settle; "raw:..." for bytes, escapes included;
+          "seen:..." for text that may have been drawn before the keys, as Neovim does not draw it again); then expects exit status $PAGER_STATUS (default 0)
           without pressing q. The screen must never show the text in $PAGER_ABSENT, when set, and must show the
           text in $PAGER_AFTER after the pager's own screen (the alternate screen) closes for the last time.
           $PAGER_DUMP, when set, names a file for everything the terminal received (to replay in a terminal emulator).
@@ -178,7 +179,10 @@ if scenario == "shows":
   sys.exit(0)
 
 def expect(text, start, what):
-  """Wait for text on the screen, or with "raw:" for bytes as the terminal received them, escapes included."""
+  """Wait for text on the screen, or with "raw:" for bytes as the terminal received them, escapes included. "seen:": drawn at
+  any time so far counts too."""
+  if text.startswith("seen:"):
+    return until(text[5:], 0, what)
   if not text.startswith("raw:"):
     return until(text, start, what)
   deadline = time.monotonic() + 15
