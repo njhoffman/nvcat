@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Install what the test suite needs on a clean Ubuntu 24.04, for CI: tests/ci-setup [NEOVIM_VERSION].
+# PLUGINS_LATEST=1: the plugins' newest commits instead of the pinned ones, for the nightly run.
 #
 # The versions are pinned so that a failure comes from the change under test, not from a new release. Neovim is pinned
 # with a digest in tests/nvim-versions, and the plugins by commit below. Parsers are the ones Neovim bundles, so filetypes
@@ -18,8 +19,8 @@ TOOLS=(
   "hyperfine https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-x86_64-unknown-linux-musl.tar.gz 38e59087bd65520930a13cf513d8a493b7043741e8ad62349a8a9929eb61bc5c"
 )
 PLUGINS=(
-  "https://github.com/MeanderingProgrammer/render-markdown.nvim 8e8795368391036643b622875a6da6a51bcd33f4"
-  "https://github.com/nvim-mini/mini.icons eab3e692d796d78ea6ffc978d8a380ff26fcf4e3"
+  "https://github.com/MeanderingProgrammer/render-markdown.nvim 980585a14875971b375d7736e1ac35152834fce0"
+  "https://github.com/nvim-mini/mini.icons 5d58117d176c133f4cb5585ec8cb3450881c89a0"
 )
 
 sudo=
@@ -48,11 +49,13 @@ plugins=$HOME/.local/share/nvim/lazy
 mkdir -p "$plugins"
 for plugin in "${PLUGINS[@]}"; do
   read -r url commit <<<"$plugin"
+  [ -z "${PLUGINS_LATEST:-}" ] || commit=HEAD
   directory=$plugins/$(basename "$url")
   rm -rf "$directory"
   git init -q "$directory"
   git -C "$directory" fetch -q --depth 1 "$url" "$commit"
   git -C "$directory" checkout -q FETCH_HEAD
+  echo "$(basename "$url") $(git -C "$directory" rev-parse --short HEAD)"
 done
 
 # For later steps of a GitHub Actions job.

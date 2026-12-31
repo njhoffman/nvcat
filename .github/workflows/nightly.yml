@@ -1,4 +1,5 @@
-# The suite on Neovim's last nightly build, apart from CI so that Neovim's changes do not fail nvcat's own.
+# The suite on Neovim's last nightly build, and with the plugins' newest commits on the release CI uses, apart from CI so that
+# their changes do not fail nvcat's own.
 name: Neovim nightly
 
 on:
@@ -13,10 +14,20 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - neovim: nightly
+            plugins: ""
+          - neovim: v0.13.0
+            plugins: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # tests/version.bats compares VERSION with the tags.
-      - run: tests/ci-setup nightly
+      - run: tests/ci-setup ${{ matrix.neovim }}
+        env:
+          PLUGINS_LATEST: ${{ matrix.plugins }}
       - run: nvim --version
       - run: bats tests/
