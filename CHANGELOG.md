@@ -6,6 +6,12 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.55.2] - 2026-12-31
+
+### Added
+
+- `CLAUDE.md`: commands, rules and testing notes for coding agents.
+
 ## [0.55.1] - 2026-12-31
 
 ### Fixed
