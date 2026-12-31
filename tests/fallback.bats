@@ -128,6 +128,32 @@ big_markdown() {
   [[ $output == 'nvcat: Neovim did not answer within the 1 s timeout (--timeout)'* ]]
 }
 
+# A render-markdown that raises where it would draw: options whose callback fails, as a bug in the plugin does.
+failing_plugin() {
+  cp -rL "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import config; print(config.load()[0]["render_markdown"])' "$ROOT")" \
+    "$BATS_TEST_TMPDIR/plugin"
+  cat >> "$BATS_TEST_TMPDIR/plugin/plugin/render-markdown.lua" <<'LUA'
+require("render-markdown.core.ui").update = function()
+  vim.schedule(function() error("the plugin broke") end)
+end
+LUA
+  export NVCAT_RENDER_MARKDOWN=$BATS_TEST_TMPDIR/plugin
+}
+
+@test "an error in render-markdown goes to the fallback at once and is named, without waiting for a limit" {
+  failing_plugin
+  for mode in --all "--lines 10"; do
+    # Limits far over the test's own: only the error can end the wait.
+    run --separate-stderr timeout 40 "$NVCAT" --paging=never --columns 80 --budget 300 --timeout 300 $mode "$FIXTURES/markdown/sample.md"
+    [ "$status" -eq 0 ] || { echo "$mode: $status $stderr"; return 1; }
+    [[ $stderr == *'the plugin broke; showing bat output instead'* ]] || { echo "$stderr"; return 1; }
+    [[ $output == *Title* ]]
+  done
+  run timeout 40 "$NVCAT" --paging=never --columns 80 --budget 300 --timeout 300 --fallback=none "$FIXTURES/markdown/sample.md"
+  [ "$status" -eq 1 ]
+  [[ $output == *'the plugin broke' ]]
+}
+
 @test "input over 10 MiB falls back to bat without starting Neovim" {
   big_markdown "$BATS_TEST_TMPDIR/big.md"
   run --separate-stderr "$NVCAT" --nvim "$(hanging_nvim)" --paging=never --columns 80 "$BATS_TEST_TMPDIR/big.md"

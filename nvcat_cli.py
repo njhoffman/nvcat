@@ -51,7 +51,8 @@ class PreviewError(Exception):
 
 
 class TooLarge(PreviewError):
-  """A limit was reached (input size, binary input, rows, --budget, --timeout); a fallback renderer can take over."""
+  """A limit was reached (input size, binary input, rows, --budget, --timeout), or a plugin failed on the document; a fallback
+  renderer can take over."""
 
 
 class TimedOut(TooLarge):
@@ -509,6 +510,7 @@ class Renderer:
     try:
       while not any(item["token"] == token and item["width"] == width and item["height"] == height
                     for item in self.ready):
+        self.check_errors()  # When render-markdown fails, it never signals the frame.
         self.pump(deadline)
     except TimedOut as error:
       # A Neovim that clamps its grid below MAX_ROWS never draws the requested height; name the row limit.
@@ -520,10 +522,14 @@ class Renderer:
     # notify_ready redrew just before signalling, and grid events precede the notification on the channel.
     with self.timings.phase("frames: info"):
       info = self.request("nvim_exec_lua", "return nvcat.info(...)", [limit])
-    # Plugins may leave v:errmsg set after a caught API error. Unhandled RPC/UI errors are authoritative.
-    if self.errors:
-      raise PreviewError("; ".join(self.errors))
+    self.check_errors()
     return info
+
+  def check_errors(self):
+    """Raise what went wrong in Neovim. Plugins may leave v:errmsg set after a caught API error; unhandled RPC and UI errors
+    are authoritative."""
+    if self.errors:
+      raise TooLarge("Neovim reported: " + "; ".join(dict.fromkeys(self.errors)))
 
   def open(self, path, start_line, filetype, rows_only):
     """Load a document. rows_only: what follows shows the rows from start_line, so the rest need not be parsed."""
@@ -1530,7 +1536,7 @@ def run(args, timings):
                               links, args.use_color)
           renderer.terminal = True  # Printed, or not used.
           output, info = renderer.render(path, width, lines, 1, False, filetype)
-        except (TimedOut, Unsupported) as error:
+        except TooLarge as error:
           if renderer:
             renderer.close()
           output = fall_back(error, args, path, width, filetype, None, timings)

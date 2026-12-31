@@ -497,6 +497,8 @@ Markdown, bat's own detection otherwise), with a one-line notice on stderr namin
 | Over `--budget` seconds (default 5; `0` disables it) | complete output; outside Markdown, its first screen | `--budget` |
 | Neovim silent for `--timeout` seconds (default 8) | both modes, each render step | `--timeout` |
 
+The same happens when Neovim reports an error while rendering, such as one in render-markdown: the notice then says what it was.
+
 A viewport falls back to the same viewport of bat's output (`--start-line` and the height select bat's lines),
 so fzf previews show text instead of an error. Complete fallback output is paged like a normal render; with
 the `nvim` pager it goes to `less -R`, since it is already ANSI text. `--fallback=none` reports the limit as an
