@@ -6,6 +6,17 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-31
+
+### Added
+
+- Jupyter notebooks (`.ipynb`) are shown as Markdown, with their code's colors and their text outputs, instead of as JSON. `--syntax regex`
+  shows the JSON.
+
+### Fixed
+
+- Markdown tables whose rows have no first or no last pipe are drawn as tables, as on GitHub. One such row no longer breaks a table's box.
+
 ## [0.57.1] - 2026-12-31
 
 ### Fixed

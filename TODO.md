@@ -123,8 +123,13 @@ Reviewed: 2026-12-31
   terminals without truecolor show wrong colors or none. Map to the 256 or 16 colors by a `color_depth` key; do not guess from `COLORTERM`
   in a pipe or a preview, where it is often missing.
   Done in 0.57.0. `color_depth = 24bit`, `256` or `16`. It does not guess from the terminal.
-- [ ] **Tables without a closing pipe are shown raw.** (p3) [bug] (added 2026-12-31) GitHub renders `| a | b` rows with no last `|`; render-markdown does not
+- [x] **Tables without a closing pipe are shown raw.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:46) GitHub renders `| a | b` rows with no last `|`; render-markdown does not
   (render-markdown#673, open). Reproduced with v8.15.0. Follow the issue; a fix in nvcat would have to change the text, which it must not.
+  Done in 0.58.0 without changing the text: `M.open_tables()` gives render-markdown's parser the missing pipes. Remove it once #673 is fixed.
+- [ ] **A table on a document's first line has no top border.** (p3) [bug] (added 2026-12-31) Neovim does not draw virtual lines above line 1,
+  where render-markdown puts it. Where the header's cells must wrap, the whole header stays raw. Reproduced with `| a | b |` tables too.
+- [ ] **Table rows with too few or too many cells are shown raw.** (p3) [bug] (added 2026-12-31) GitHub fills up a short row with empty
+  cells and drops what is too much; render-markdown leaves such a row out of the table, which breaks its box.
 
 ## Pager keys and display
 
@@ -192,5 +197,6 @@ Reviewed: 2026-12-31
   nvcat. render-markdown can draw all three: load them with the Markdown parser, keeping `{r}` fences colored as R. `.ipynb` goes to bat as JSON;
   turning its cells into Markdown is a larger step (outputs, images), to decide on its own.
   Done in 0.57.0. `.qmd`, `.Rmd`, `.smd` and `.mdx`; notebooks are an item of their own, below.
-- [~] **Render Jupyter notebooks.** (p3) [feature] (added 2026-12-31) `.ipynb` is JSON: nvcat would convert its cells to Markdown with
+- [x] **Render Jupyter notebooks.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 14:46) `.ipynb` is JSON: nvcat would convert its cells to Markdown with
   fenced code and text outputs first. Split from the `.qmd`, `.Rmd` and `.mdx` item.
+  Done in 0.58.0 (`notebook.py`), with text outputs up to 50 lines and a placeholder for each image.
