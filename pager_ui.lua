@@ -567,6 +567,7 @@ function M.pulse()
   vim.api.nvim_set_hl(0, "NvcatYankFade", { fg = fg, bg = from })
   local range = (vim.hl or vim.highlight).range
   range(buf, namespace, "NvcatYankFade", "'[", "']", { regtype = event.regtype, inclusive = true, priority = 10000 })
+  vim.cmd.redraw() -- Else a Neovim that is busy now would show it only when it has begun to fade.
   local timer, step = vim.uv.new_timer(), 0
   pulse_timer = timer
   local interval = math.floor(PULSE_MS / PULSE_STEPS)

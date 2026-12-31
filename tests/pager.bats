@@ -536,6 +536,9 @@ LUA
   # The first color, then one halfway to black; and the yank still reaches the clipboard.
   NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/yank.lua PAGER_STEPS='[["yy", "raw:48;2;240;0;0m"], ["", "raw:48;2;1"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always
+  # Also in a Neovim that is busy past the first steps of the fade.
+  sed -i '/NvcatYank/a vim.api.nvim_create_autocmd("TextYankPost", { callback = function() vim.wait(150) end })' "$BATS_TEST_TMPDIR/yank.lua"
+  NVCAT_PAGER_INIT=$BATS_TEST_TMPDIR/yank.lua PAGER_STEPS='[["yy", "raw:48;2;240;0;0m"], ["q", null]]' session steps "$DOCUMENT" --paging=always
 }
 
 @test "pager_init runs after the pager's keys, so its mappings win, and its modules come from lua_path" {
