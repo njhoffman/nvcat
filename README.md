@@ -20,8 +20,8 @@ Runtime (`just check`, or `nvcat --check`, verifies these and prints the version
 | Python | yes | 3.13.7 | 3.11 or later (`tomllib`); run as `/usr/bin/python3` |
 | msgpack (Python) | yes | 1.0.3 | `apt install python3-msgpack`, or `just deps` (pip, user install) |
 | Neovim | yes | 0.11.7, 0.12.6, 0.12.7, 0.13.0, v0.14.0-dev-5+ga130e44f5a | 0.11 or later; older versions are refused. `tests/nvim-versions` runs the suite on released versions |
-| render-markdown.nvim | yes | v8.14.0-2-g8e87953 | any plugin manager; found under `plugin_dirs` |
-| mini.icons | no | v0.18.0-5-g9e4c164 | icons need a Nerd Font |
+| render-markdown.nvim | yes | v8.15.0-3-g980585a | any plugin manager; found under `plugin_dirs` |
+| mini.icons | no | v0.18.0-8-g5d58117 | icons need a Nerd Font |
 | Tree-sitter parsers | no | | Neovim bundles markdown and markdown_inline; code fences and other filetypes need their parsers |
 | bat | no | 0.27.0 | fallback renderer and `nvcat-dispatch` |
 | less | no | 668 | `--pager less` (the default pager is the built-in Neovim one) |
@@ -400,7 +400,7 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   ends, unless `pager_init` maps those keys itself. A file opens when it is first shown and keeps its place; the status
   line shows which of how many it is (`󰈢 2/9`). `Ctrl-e` edits the one shown, `Ctrl-o` prints them all, `:w` the one shown, and `Alt-f` follows
   the one shown while it is shown. An external pager takes one file only, so with `--pager less` or without color several
-  files are printed, and `--paging=always` is an error.
+  files are printed, and `--paging=always` is an error. A binary file, or one over 10 MiB, is a one-line notice in the pager.
 
   The cursor stays in the middle of the screen (`scrolloff` is 999), so paging back works from anywhere; `pager_init` can
   set another value.
@@ -493,7 +493,8 @@ Markdown, bat's own detection otherwise), with a one-line notice on stderr namin
 
 | Limit | Applies to | Change it with |
 |---|---|---|
-| Input over 10 MiB | both modes; Neovim is not started | fixed |
+| Input over 10 MiB | both modes; Neovim is not started, and bat's output is printed as it comes, also from endless stdin | fixed |
+| Under 12 columns (Neovim's minimum) | both modes; Neovim is not started | `--columns` |
 | Over 1,000 screen rows (Neovim's maximum `lines`) | complete output of Markdown, or a single line of another file | `--lines` renders a viewport; the `nvim` pager has no row limit |
 | Over `--budget` seconds (default 5; `0` disables it) | complete output; outside Markdown, its first screen | `--budget` |
 | Neovim silent for `--timeout` seconds (default 8) | both modes, each render step | `--timeout` |
@@ -664,7 +665,8 @@ hyperfine. `just bench-filetypes` runs it.
 
 CI runs the suite on a clean Ubuntu 24.04 against Neovim 0.11.7, 0.12.6, 0.12.7 and 0.13.0 (`tests/ci-setup` pins the tools
 and plugins),
-with only the parsers Neovim bundles. A nightly run does the same with Neovim's nightly build.
+with only the parsers Neovim bundles. A nightly run does the same with Neovim's nightly build, and
+with the plugins' newest commits.
 
 ```sh
 bats tests/

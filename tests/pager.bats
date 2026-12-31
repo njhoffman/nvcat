@@ -203,12 +203,32 @@ LUA
   printf '#!/bin/sh\ncase "$*" in *--version*) exec nvim "$@" ;; *--embed*) echo probed >&2 ;; *) echo paged ;; esac\n' \
     >"$BATS_TEST_TMPDIR/nvim"
   chmod +x "$BATS_TEST_TMPDIR/nvim"
-  for case in "11 text paged" "10 text probed" "41 markdown paged" "40 markdown probed"; do
+  for case in "10 text paged" "9 text probed" "41 markdown paged" "40 markdown probed"; do
     read -r count filetype expected <<<"$case"
     seq 1 "$count" >"$BATS_TEST_TMPDIR/file"
     run script -qec "stty rows 10 cols 80; env -u NVIM -u FZF_PREVIEW_LINES -u FZF_PREVIEW_COLUMNS '$NVCAT' --nvim '$BATS_TEST_TMPDIR/nvim' --filetype $filetype '$BATS_TEST_TMPDIR/file'" /dev/null
     [[ $output == *$expected* ]] || { echo "$case: $output"; return 1; }
   done
+}
+
+@test "a document as tall as the terminal is paged, since the prompt would scroll its first row away; one row less is printed" {
+  for case in "9 printed" "10 paged"; do
+    seq 1 "${case% *}" > "$BATS_TEST_TMPDIR/file"
+    printf '#!/bin/sh\ncase "$*" in *--version*|*--embed*) exec nvim "$@" ;; *) echo paged ;; esac\n' > "$BATS_TEST_TMPDIR/nvim"
+    chmod +x "$BATS_TEST_TMPDIR/nvim"
+    # Markdown, whose lines alone do not decide it: each number is a paragraph line of its own row.
+    run script -qec "stty rows 10 cols 80; env -u NVIM -u FZF_PREVIEW_LINES -u FZF_PREVIEW_COLUMNS '$NVCAT' --nvim '$BATS_TEST_TMPDIR/nvim' --filetype markdown '$BATS_TEST_TMPDIR/file'" /dev/null
+    if [[ $output == *paged* ]]; then result=paged; else result=printed; fi
+    [ "$result" = "${case#* }" ] || { echo "$case: $output"; return 1; }
+  done
+}
+
+@test "several files: a binary one is a notice in the pager, not its bytes" {
+  several_init
+  printf 'BINARY_BYTES\0\1\2\n' > second.bin
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2' PAGER_ABSENT='BINARY_BYTES' \
+    PAGER_STEPS='[["L", "binary input"], ["\u0005", "nothing to edit"], ["H", "PAGER_TOP"], ["q", null]]' \
+    session steps second.bin "$DOCUMENT"
 }
 
 @test "always opens the pager even for a short non-Markdown file, and q quits" {

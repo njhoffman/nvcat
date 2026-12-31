@@ -208,8 +208,10 @@ def accepted_functions(accepted):
 
 
 # sed scripts for bat's two streams: its stdout keeps ESC for its own SGR, and error messages quote the file name.
-UNSAFE_OUTPUT = r"s/\xc2[\x80-\x9f]|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]//g"
-UNSAFE_ERRORS = r"s/\xc2[\x80-\x9f]|\x1b\[[0-9;:]*m|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]//g"
+# As nvcat_cli.INVISIBLE.
+INVISIBLE = r"; s/\xe2(\x80[\x8b\x8e\x8f\xaa-\xae]|\x81[\xa0-\xa4\xa6-\xaf])/\xef\xbf\xbd/g"
+UNSAFE_OUTPUT = r"s/\xc2[\x80-\x9f]|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]//g" + INVISIBLE
+UNSAFE_ERRORS = r"s/\xc2[\x80-\x9f]|\x1b\[[0-9;:]*m|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]//g" + INVISIBLE
 
 
 def generate(first, rest, version, patterns, strips=True):

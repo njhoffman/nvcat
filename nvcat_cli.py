@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parent
 TOO_TALL = f"complete output exceeds {MAX_ROWS} screen rows (--lines renders a viewport)"
 # Complete output goes screen by screen: a small one first, to show something soon, then taller ones, which take less time.
 FIRST_PAGE_ROWS, PAGE_ROWS = 50, 250
+MIN_GRID_COLUMNS = 12  # Neovim's smallest 'columns': it never draws the grid that a narrower one asks for.
 MIN_GRID_ROWS = 2  # Neovim's smallest 'lines': a one-row viewport renders on two and emits one.
 MAX_BYTES = 10 * 1024 * 1024
 BINARY_PROBE = 8192  # Bytes checked for a NUL, as git and grep do, to treat the input as binary.
@@ -298,6 +299,10 @@ CONTROL_BYTES = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 # What bat's output may not carry: controls (bat's --strip-ansi leaves BEL and C1 alone), ESC except in SGR when colored.
 UNSAFE_COLORED = re.compile(rb"\xc2[\x80-\x9f]|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]|\x1b(?!\[[0-9;:]*m)")
 UNSAFE_PLAIN = re.compile(rb"\xc2[\x80-\x9f]|\x1b\[[0-9;:]*m|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# What reorders or hides text: U+200B, U+200E-F, U+202A-E, U+2060-4 and U+2066-F. Neovim shows them as <202e>; bat prints them. Not the
+# joiners U+200C and U+200D, which emoji and some scripts need.
+INVISIBLE = re.compile(rb"\xe2(?:\x80[\x8b\x8e\x8f\xaa-\xae]|\x81[\xa0-\xa4\xa6-\xaf])")
+REPLACEMENT = "\ufffd".encode()
 NOT_URI_BYTES = re.compile(rb"[^\x21-\x7e]")  # OSC 8 allows bytes 32-126; a space is not valid in a URI either.
 
 
@@ -319,14 +324,14 @@ def link_target(url, schemes=None):
 
 
 class SafeStderr:
-  """sys.stderr with control characters shown as \\xNN: messages quote file names, link targets and Neovim's stderr."""
-  UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+  """sys.stderr with control characters shown as \\xNN or \\uNNNN: messages quote file names, link targets and Neovim's stderr."""
+  UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f]")
 
   def __init__(self, stream):
     self.stream = stream
 
   def write(self, text):
-    return self.stream.write(self.UNSAFE.sub(lambda match: f"\\x{ord(match[0]):02x}", text))
+    return self.stream.write(self.UNSAFE.sub(lambda match: f"\\x{ord(match[0]):02x}" if match[0] < "\u0100" else f"\\u{ord(match[0]):04x}", text))
 
   def __getattr__(self, name):
     return getattr(self.stream, name)
@@ -365,6 +370,8 @@ def placed(text, width, room):
 class Renderer:
   def __init__(self, executable, paths, temporary, width, height, timeout, timings=None, syntax="auto",
                hyperlinks=True, color=True):
+    if width < MIN_GRID_COLUMNS:
+      raise TooLarge(f"Neovim cannot draw {width} columns, only {MIN_GRID_COLUMNS} or more")
     self.timings = timings or Timings()
     self.syntax = syntax
     self.color = color
@@ -824,9 +831,10 @@ def resolve_filetype(name, path):
   return {"filetype": entry["filetype"], "lang": entry.get("lang", entry["filetype"])}
 
 
-def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False):
-  """bat's rendering of path, without the file's own escape sequences; with height, only the viewport of that many
-  rows from start_line. named: the filetype does not come from the path, so bat has to be told it, if it knows it."""
+def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False, rest=None):
+  """Yield bat's rendering of path in whole lines, as it comes, without the file's own escape sequences; with height, only the
+  viewport of that many rows from start_line. named: the filetype does not come from the path, so bat has to be told it, if
+  it knows it. rest: a descriptor with what follows path's content, for input too long to copy to a file first."""
   command = ["bat", f"--color={'always' if color else 'never'}", "--paging=never", "--style=plain",
              f"--terminal-width={width}"]
   if filetypes.bat_strips_ansi():
@@ -834,17 +842,61 @@ def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, n
     command += ["--strip-ansi=always", "--decorations=always"]
   if filetype == "markdown":
     command.append("--language=markdown")
+  elif named and filetype and not subprocess.run(["bat", f"--language={filetype}", "--", os.devnull], capture_output=True).returncode:
+    command.append(f"--language={filetype}")
   if height:
     command.append(f"--line-range={start_line}:{start_line + height - 1}")
-  command += ["--", str(path)]
-  result = None
-  if named and filetype and filetype != "markdown":
-    result = subprocess.run([*command[:1], f"--language={filetype}", *command[1:]], capture_output=True)
-  if result is None or result.returncode:
-    result = subprocess.run(command, stdout=subprocess.PIPE, check=True)
-  output = result.stdout
-  output = (UNSAFE_COLORED if color else UNSAFE_PLAIN).sub(b"", output)
-  return b"".join(output.splitlines(keepends=True)[:height]) if height else output
+  command += ["--", str(path) if rest is None else "-"]
+  bat = subprocess.Popen(command, stdin=None if rest is None else subprocess.PIPE, stdout=subprocess.PIPE)
+  if rest is not None:
+    in_background(feed, os.dup(bat.stdin.fileno()), path, rest)
+    bat.stdin.close()
+  unsafe, rows, pending = UNSAFE_COLORED if color else UNSAFE_PLAIN, 0, []
+  try:
+    while height is None or rows < height:
+      # Not through the pipe's buffered reader, whose lock a thread can hold when Python exits (page()).
+      chunk = os.read(bat.stdout.fileno(), 1 << 16)
+      # Whole lines: no escape sequence or character has a newline in it, so none is split.
+      end = chunk.rfind(b"\n") + 1 if chunk else 0
+      if chunk and not end:
+        pending.append(chunk)
+        continue
+      text = b"".join([*pending, chunk[:end]])
+      pending = [chunk[end:]]
+      text = INVISIBLE.sub(REPLACEMENT, unsafe.sub(b"", text))
+      if height:
+        text = b"".join(text.splitlines(keepends=True)[:height - rows])
+        rows += text.count(b"\n")
+      if text:
+        yield text
+      if not chunk:
+        if bat.wait():
+          raise subprocess.CalledProcessError(bat.returncode, command)
+        return
+  finally:
+    bat.kill()  # Where the reader has gone, or has its rows.
+    bat.wait()
+    bat.stdout.close()
+
+
+def in_background(function, *arguments):
+  """Run a function in a thread that nvcat does not wait for. It must not use a buffered file, whose lock Python needs to exit."""
+  import threading  # Only here: every start would pay for it.
+  threading.Thread(target=function, args=arguments, daemon=True).start()
+
+
+def feed(pipe, path, rest):
+  """Write path's content and then all that rest gives to the descriptor pipe, and close it."""
+  with contextlib.suppress(OSError):  # The reader has gone.
+    for source in (os.open(path, os.O_RDONLY), rest):
+      while chunk := os.read(source, 1 << 16):
+        write_all(pipe, chunk)
+  os.close(pipe)
+
+
+def write_all(descriptor, data):
+  while data:
+    data = data[os.write(descriptor, data):]
 
 
 def wants_pager(mode, complete):
@@ -858,9 +910,31 @@ def wants_pager(mode, complete):
 
 
 def should_page(mode, complete, output):
+  """Whether to page output, an OutputStream."""
   if not wants_pager(mode, complete):
     return False
-  return mode == "always" or output.count(b"\n") > shutil.get_terminal_size().lines
+  # As many rows as the terminal has do not fit: the prompt after them takes one.
+  return mode == "always" or output.has_lines(shutil.get_terminal_size().lines)
+
+
+class OutputStream:
+  """Output as chunks of whole lines, some still to come, that can be looked into before it is written."""
+
+  def __init__(self, chunks):
+    self.ready, self.later = [], iter(chunks)
+
+  def has_lines(self, count):
+    """Whether there are at least count lines, reading no further than that."""
+    found = sum(chunk.count(b"\n") for chunk in self.ready)
+    while found < count and (chunk := next(self.later, None)) is not None:
+      self.ready.append(chunk)
+      found += chunk.count(b"\n")
+    return found >= count
+
+  def __iter__(self):
+    while self.ready:
+      yield self.ready.pop(0)
+    yield from self.later
 
 
 HYPERLINKS = COLORS = [word for word, _ in nvcat_spec.WHEN]
@@ -1010,6 +1084,7 @@ def run_directory():
 
 
 def page(output, command, temporary):
+  """Show output, an OutputStream, in an external pager; return the pager's exit status."""
   # Landlock allows writes only in the run directory: make it the pager's TMPDIR, and keep less from trying to
   # save its history file.
   environment = dict(os.environ, LESSHISTFILE="-", TMPDIR=temporary)
@@ -1017,12 +1092,26 @@ def page(output, command, temporary):
   previous = signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C belongs to the pager, as with git.
   try:
     pager = subprocess.Popen(command, stdin=subprocess.PIPE, env=environment)
-    try:
-      pager.stdin.write(output)
-      pager.stdin.close()
-    except BrokenPipeError:
-      pass  # The user quit before reading everything.
-    return pager.wait()
+    failures = []
+
+    def write():
+      try:
+        for chunk in output:
+          write_all(pipe, chunk)
+      except OSError:
+        pass  # The user quit before reading everything.
+      except PreviewError as error:
+        failures.append(error)
+      finally:
+        os.close(pipe)
+
+    pipe = os.dup(pager.stdin.fileno())
+    pager.stdin.close()
+    in_background(write)  # So that quitting the pager does not wait for input that is still to come.
+    status = pager.wait()
+    if failures:
+      raise failures[0]
+    return status
   finally:
     signal.signal(signal.SIGINT, previous)
 
@@ -1236,7 +1325,7 @@ def several(args):
   if not (terminal and pager == "nvim" and color and not paced and wants_pager(paging, complete)):
     return each_file(args, documents, heading)
   with run_directory() as shared:
-    documents, opened, status = [], [], 0
+    documents, opened, measured, status = [], [], [], 0
     for number, file in enumerate(args.files):
       try:
         stdin = str(file) == "-" or is_pipe(file)
@@ -1249,12 +1338,20 @@ def several(args):
       if stdin and name in (None, filetypes.AUTO, filetypes.ANY):
         name = filetypes.modeline_filetype(path) or "markdown"
       documents.append((name_of(file), path if stdin else file, name))
+      problem = unpageable(path)
+      measured.append(path)
+      if problem:
+        notice = Path(shared) / f"notice-{number}.txt"
+        notice.write_text(f"nvcat: {problem}; nvcat {shlex.quote(name_of(file))} shows it with bat\n", encoding="utf-8", errors="replace")
+        measured[-1] = notice if problem == BINARY else path
+        opened.append(pager_document(name_of(file), notice, resolve_filetype("text", None), args.syntax, False))
+        continue
       filetype = resolve_filetype(name, None if stdin else file)
       opened.append(pager_document(name_of(file), path, filetype, engine(args.syntax, filetype, path), not stdin))
     if not opened:
       return status
     size = shutil.get_terminal_size()
-    if paging == "always" or rows_over([document["path"] for document in opened], size.columns, size.lines):
+    if paging == "always" or rows_over(measured, size.columns, size.lines - 1):  # The prompt after them takes a row.
       code = edit_loop(args, settings, [document["name"] for document in opened])
       if code is None:
         with run_directory() as temporary:
@@ -1268,6 +1365,24 @@ def several(args):
       args.view, args.paging, args.follow = None, "never", False  # Ctrl-e left where it was, for the next pager.
     code = each_file(args, documents, heading)  # They fit the screen, or Ctrl-o: print them, as --cat does.
     return None if code is None else code or status
+
+
+BINARY = "binary input"
+
+
+def is_binary(path):
+  with open(path, "rb") as handle:
+    return b"\0" in handle.read(BINARY_PROBE)
+
+
+def oversized(size):
+  return f"input is {size / 1048576:.1f} MiB, over the {MAX_BYTES // 1048576} MiB limit"
+
+
+def unpageable(path):
+  """Why a file goes to bat before Neovim is started, or None."""
+  size = path.stat().st_size
+  return oversized(size) if size > MAX_BYTES else BINARY if is_binary(path) else None
 
 
 def name_of(file):
@@ -1526,12 +1641,16 @@ def run(args, timings):
       return status
   view = getattr(args, "view", None)
   with run_directory() as temporary:
+    rest = None
     if stdin:
       path = Path(temporary) / "stdin"
-      with open(path, "wb") as handle, open(args.file, "rb") if pipe else contextlib.nullcontext(sys.stdin.buffer) as source:
-        handle.write(source.read(MAX_BYTES + 1))
-        if handle.tell() > MAX_BYTES:  # Keep the rest for the fallback renderer.
-          shutil.copyfileobj(source, handle)
+      # Only up to the limit: what follows can be endless, and bat reads it from there. Unbuffered, so that it is still there.
+      source = os.open(args.file, os.O_RDONLY) if pipe else sys.stdin.fileno()
+      with open(path, "wb") as handle:
+        while handle.tell() <= MAX_BYTES and (chunk := os.read(source, 1 << 16)):
+          handle.write(chunk)
+        if handle.tell() > MAX_BYTES:
+          rest = source
     else:
       path = input_path(args.file)
     # stdin has no name to detect from, so only a modeline in what was read can change it from Markdown.
@@ -1562,13 +1681,11 @@ def run(args, timings):
       args.follow, args.paging = False, "never"  # Ctrl-o: print the document, as --cat does.
     size = path.stat().st_size
     if size > MAX_BYTES:
-      error = TooLarge(f"input is {size / 1048576:.1f} MiB, over the {MAX_BYTES // 1048576} MiB limit")
-      output = fall_back(error, args, path, width, filetype, viewport, timings)
+      error = TooLarge(oversized(size) if rest is None else f"input is over the {MAX_BYTES // 1048576} MiB limit")
+      output = fall_back(error, args, path, width, filetype, viewport, timings, rest=rest)
       return emit(output, args, all_rows, pager, timings, temporary, fallback=True)
-    with open(path, "rb") as handle:
-      binary = b"\0" in handle.read(BINARY_PROBE)
-    if binary:  # Neovim would show the raw control bytes; bat prints a notice instead.
-      output = fall_back(TooLarge("binary input"), args, path, width, filetype, viewport, timings)
+    if is_binary(path):  # Neovim would show the raw control bytes; bat prints a notice instead.
+      output = fall_back(TooLarge(BINARY), args, path, width, filetype, viewport, timings)
       return emit(output, args, all_rows, pager, timings, temporary, fallback=True)
     if pager == "nvim" and wants_pager(args.paging, all_rows) and sys.stdout.isatty():
       restrict_writes(temporary)
@@ -1591,7 +1708,7 @@ def run(args, timings):
         finally:
           if renderer:
             renderer.close()
-        if args.paging == "auto" and info["total_height"] <= lines:
+        if args.paging == "auto" and info["total_height"] < lines:
           sys.stdout.buffer.write(output)
           sys.stdout.buffer.flush()
           return 0
@@ -1647,9 +1764,9 @@ def pages(filetype):
 
 
 def taller(path, filetype, rows, margin):
-  """Whether the document is sure to take over rows screen rows, by its lines alone. Each takes a row or more, but in
+  """Whether the document is sure to take rows screen rows or more, by its lines alone. Each takes a row or more, but in
   Markdown, which can hide some: where it may be that, only with margin times the lines."""
-  return newlines(path) > (rows if pages(filetype) else rows * margin)
+  return newlines(path) >= rows if pages(filetype) else newlines(path) > rows * margin
 
 
 def complete_height(path, height, filetype):
@@ -1661,20 +1778,30 @@ def complete_height(path, height, filetype):
   return max(height, min(MAX_ROWS, newlines(path) + 5))
 
 
-def fall_back(error, args, path, width, filetype, viewport, timings, start_line=1):
-  """bat's output in place of a render that hit a limit, with a notice; re-raise when there is no fallback."""
+def fall_back(error, args, path, width, filetype, viewport, timings, start_line=1, rest=None):
+  """bat's output, an OutputStream, in place of a render that hit a limit, with a notice; re-raise when there is no fallback.
+  rest: as in fallback_bat()."""
   if args.fallback == "none":
     raise error
   if not shutil.which("bat"):
     raise PreviewError(f"{error}; bat, the fallback renderer, is not installed")
   if not isinstance(error, Unsupported):  # --filetype auto asked for bat in that case; no notice.
     print(f"nvcat: {error}; showing bat output instead (--fallback=none to fail)", file=sys.stderr)
-  with timings.phase("bat fallback"):
+
+  def chunks():
+    printed = False
     try:
-      output = fallback_bat(path, width, (filetype or {}).get("filetype"), start_line, viewport, args.use_color,
-                            named=args.filetype or str(args.file) == "-" or is_pipe(args.file))
+      for chunk in fallback_bat(path, width, (filetype or {}).get("filetype"), start_line, viewport, args.use_color,
+                                named=args.filetype or str(args.file) == "-" or is_pipe(args.file), rest=rest):
+        yield chunk
+        printed = True
     except subprocess.CalledProcessError as failure:
-      raise PreviewError(f"{error}; the bat fallback failed with exit status {failure.returncode}") from None
+      kind = Incomplete if printed else PreviewError
+      raise kind(f"{error}; the bat fallback failed with exit status {failure.returncode}") from None
+
+  output = OutputStream(chunks())
+  with timings.phase("bat fallback"):
+    output.has_lines(1)  # A bat that fails at once does so here, before anything is printed.
   timings.facts["engine"] = "bat fallback"
   return output
 
@@ -1703,12 +1830,14 @@ def line_delay(line, rate):
 
 
 def write_paced(output, rate, stream, clock=time.monotonic, sleep=time.sleep):
-  """Write output one line at a time at rate. Whole lines only: each closes its own color and hyperlink, so no
+  """Write output, chunks of whole lines, one line at a time at rate. Whole lines only: each closes its own color and hyperlink, so no
   sequence or wide character is split. The schedule is absolute, so the time writes take does not slow the pace."""
   due = None
   delay = 0
+  colored = False
   try:
-    for line in io.BytesIO(output):
+    for line in (line for chunk in output for line in io.BytesIO(chunk)):
+      colored = colored or b"\x1b" in line
       now = clock()
       due = now if due is None else due + delay
       if now - due > PACE_MAX_LAG:
@@ -1719,7 +1848,7 @@ def write_paced(output, rate, stream, clock=time.monotonic, sleep=time.sleep):
       stream.flush()
       delay = line_delay(line, rate)
   except (KeyboardInterrupt, Cancelled):
-    if b"\x1b" in output:  # Interrupted inside a write: whatever got out may have left a color or link open.
+    if colored:  # Interrupted inside a write: whatever got out may have left a color or link open.
       with contextlib.suppress(OSError, ValueError):
         stream.write(b"\x1b]8;;\x1b\\\x1b[0m")
         stream.flush()
@@ -1727,22 +1856,29 @@ def write_paced(output, rate, stream, clock=time.monotonic, sleep=time.sleep):
 
 
 def emit(output, args, all_rows, pager, timings, temporary, fallback=False):
+  """Print or page output: bytes, or an OutputStream."""
+  if isinstance(output, bytes):
+    output = OutputStream([output])
   if should_page(args.paging, all_rows, output):
     if pager == "nvim":
       if fallback and sys.stdout.isatty():  # bat's output is ANSI text, which the Neovim pager cannot show.
         return page(output, resolve_pager("less"), temporary)
       # --paging=always without a terminal: nothing to show a pager on, so print.
-      sys.stdout.buffer.write(output)
-      sys.stdout.buffer.flush()
+      write_out(output)
       return 0
     return page(output, pager, temporary)
   with timings.phase("write output"):
     if args.pace_rate:
       write_paced(output, args.pace_rate, sys.stdout.buffer)
       return 0
-    sys.stdout.buffer.write(output)
-    sys.stdout.buffer.flush()
+    write_out(output)
   return 0
+
+
+def write_out(output):
+  for chunk in output:
+    sys.stdout.buffer.write(chunk)
+    sys.stdout.buffer.flush()
 
 
 def cancel(*_):

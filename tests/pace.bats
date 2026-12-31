@@ -47,7 +47,7 @@ PY
 
 @test "paced lines wait in proportion to their visible text, and the last one does not wait" {
   run with_clock "
-m.write_paced(b'x' * 100 + b'\n' + b'y' * 50 + b'\n' + b'z\n', 100.0, stream, clock, clock.sleep)
+m.write_paced([b'x' * 100 + b'\n' + b'y' * 50 + b'\n' + b'z\n'], 100.0, stream, clock, clock.sleep)
 assert [time for time, _ in stream.times] == [0, 1.0, 1.5], stream.times
 assert clock.now - 100 == 1.5, clock.now
 assert stream.getvalue() == b'x' * 100 + b'\n' + b'y' * 50 + b'\n' + b'z\n'"
@@ -74,7 +74,7 @@ class Slow(Stream):
     return result
 stream = Slow()
 Stream.times = []
-m.write_paced(b'x' * 100 + b'\n' + b'x' * 100 + b'\n' + b'x\n', 100.0, stream, clock, clock.sleep)
+m.write_paced([b'x' * 100 + b'\n' + b'x' * 100 + b'\n' + b'x\n'], 100.0, stream, clock, clock.sleep)
 assert [time for time, _ in stream.times] == [0, 1.0, 2.0], stream.times
 Stream.times = []
 clock.now = 100.0
@@ -87,7 +87,7 @@ class Stopped(Stream):
       clock.now += 60  # Suspended after the first line.
     return result
 stream = Stopped()
-m.write_paced(b'x' * 100 + b'\n' + b'x' * 100 + b'\n' + b'x\n', 100.0, stream, clock, clock.sleep)
+m.write_paced([b'x' * 100 + b'\n' + b'x' * 100 + b'\n' + b'x\n'], 100.0, stream, clock, clock.sleep)
 assert [time for time, _ in stream.times] == [0, 60.0, 61.0], stream.times"
   [ "$output" = ok ] || { echo "$output"; return 1; }
 }
@@ -99,7 +99,7 @@ def interrupted(_):
 for output, expected in [(b'\x1b[1mone\n\x1b[1mtwo\n', b'\x1b[1mone\n\x1b]8;;\x1b\\\\\x1b[0m'), (b'one\ntwo\n', b'one\n')]:
   stream = Stream()
   try:
-    m.write_paced(output, 100.0, stream, clock, interrupted)
+    m.write_paced([output], 100.0, stream, clock, interrupted)
   except KeyboardInterrupt:
     pass
   else:

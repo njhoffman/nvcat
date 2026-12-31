@@ -170,6 +170,72 @@ LUA
   [[ $(tail -n 1 <<<"$output") == *'LAST'* ]]
 }
 
+@test "endless input over 10 MiB: its first lines come at once, and all stops with the reader" {
+  start=$SECONDS
+  # Not run: it would wait for the end. head closes the pipe, which has to reach yes through bat and nvcat.
+  timeout 20 bash -c "yes 'line of an endless log' | '$NVCAT' --color=never --paging=never --columns 80 --filetype text - 2>/dev/null | head -2" > "$BATS_TEST_TMPDIR/out"
+  [ "$(cat "$BATS_TEST_TMPDIR/out")" = $'line of an endless log\nline of an endless log' ]
+  [ $((SECONDS - start)) -lt 15 ]
+}
+
+@test "quitting the pager does not wait for input that is still to come" {
+  cat > "$BATS_TEST_TMPDIR/run" <<SH
+stty rows 10 cols 80
+"$NVCAT" --color=never --columns 80 --filetype text - 2>/dev/null < <(yes SHOWN | head -c 11000000; exec sleep 25)
+echo "rc=\$?"
+SH
+  start=$SECONDS
+  run bash -c "{ sleep 3; printf q; } | timeout 20 script -qec 'bash $BATS_TEST_TMPDIR/run' /dev/null"
+  [[ $output == *SHOWN* && $output == *rc=0* ]] || { tail -c 300 <<<"$output"; return 1; }
+  [ $((SECONDS - start)) -lt 18 ]
+}
+
+@test "bat's output comes in chunks: nothing is lost, or split, between them" {
+  python3 - > "$BATS_TEST_TMPDIR/big.txt" <<'PY'
+for number in range(250000):
+  print(number, "é\u009b\x07 äöü", "x" * (number % 60))
+print("y" * 300000 + "\x07END", end="")
+PY
+  "$NVCAT" --color=never --paging=never --columns 500 --filetype text "$BATS_TEST_TMPDIR/big.txt" 2>/dev/null > "$BATS_TEST_TMPDIR/out"
+  # Not the lines themselves: bat's --strip-ansi leaves an odd letter of a sequence behind by itself.
+  python3 - "$ROOT" "$BATS_TEST_TMPDIR/out" "$BATS_TEST_TMPDIR/big.txt" <<'PY'
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+output = open(sys.argv[2], "rb").read()
+whole = subprocess.run(["bat", "--color=never", "--paging=never", "--style=plain", "--terminal-width=500", "--strip-ansi=always",
+                        "--decorations=always", "--language=text", "--", sys.argv[3]], capture_output=True).stdout
+assert output == nvcat_cli.UNSAFE_PLAIN.sub(b"", whole)
+assert len(output) > 10_000_000 and output.rstrip().endswith(b"yEND") and output.count(b"\n") >= 250000
+PY
+}
+
+@test "bat's output shows invisible and right-to-left controls as a replacement character, and keeps joiners" {
+  printf 'a\u202eb\u2066c\u200bd \U1F469\u200d\U1F4BB\0\n' > "$BATS_TEST_TMPDIR/bidi.txt"
+  big_markdown "$BATS_TEST_TMPDIR/big.md"
+  printf '\na\u202eb\u2066c\u200bd \U1F469\u200d\U1F4BB\n' >> "$BATS_TEST_TMPDIR/big.md"
+  expected=$(printf 'a\ufffdb\ufffdc\ufffdd \U1F469\u200d\U1F4BB')
+  for color in always never; do
+    run --separate-stderr "$NVCAT" --color=$color --paging=never --columns 80 "$BATS_TEST_TMPDIR/big.md"
+    [[ $output == *"$expected"* ]] || { tail -c 300 <<<"$output"; return 1; }
+  done
+  tr -d '\0' < "$BATS_TEST_TMPDIR/bidi.txt" > "$BATS_TEST_TMPDIR/bidi.nvcattest"
+  run env NVCAT=/nonexistent "$ROOT/nvcat-dispatch" "$BATS_TEST_TMPDIR/bidi.nvcattest"
+  [[ $output == *"$expected"* ]] || { echo "$output"; return 1; }
+}
+
+@test "a width that Neovim cannot draw goes to bat at once" {
+  seq -f 'word%g word word word' 1 3 > "$BATS_TEST_TMPDIR/narrow.md"
+  for width in 10 11; do
+    run --separate-stderr timeout 4 "$NVCAT" --color=never --paging=never --columns $width "$BATS_TEST_TMPDIR/narrow.md"
+    [ "$status" -eq 0 ]
+    [[ $stderr == *"Neovim cannot draw $width columns"* ]]
+    [[ $output == *word3* ]]
+  done
+  run --separate-stderr "$NVCAT" --color=never --paging=never --columns 12 "$BATS_TEST_TMPDIR/narrow.md"
+  [ -z "$stderr" ]
+}
+
 @test "input over 10 MiB in a viewport shows only the viewport" {
   big_markdown "$BATS_TEST_TMPDIR/big.md"
   run --separate-stderr "$NVCAT" --paging=never --columns 80 --lines 2 "$BATS_TEST_TMPDIR/big.md"
