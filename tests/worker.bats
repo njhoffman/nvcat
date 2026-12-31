@@ -80,6 +80,31 @@ started() {
   [ "$(stat_of previews)" -eq 1 ]
 }
 
+@test "a relative path or a variable in the settings is the client's: the same bytes as without a worker" {
+  started
+  printf 'color = "never"\n' > "$BATS_TEST_TMPDIR/rel.toml"
+  cd "$BATS_TEST_TMPDIR"
+  NVCAT_CONFIG=rel.toml "$NVCAT" "$SAMPLE" > relative
+  ! grep -q $'\x1b' relative
+  export PLACE=$BATS_TEST_TMPDIR
+  NVCAT_CONFIG='$PLACE/rel.toml' NVCAT_WORKER=0 "$NVCAT" "$SAMPLE" > alone
+  NVCAT_CONFIG='$PLACE/rel.toml' "$NVCAT" "$SAMPLE" | cmp - alone
+  NVCAT_CONFIG=$BATS_TEST_TMPDIR/rel.toml "$NVCAT" "$SAMPLE" | cmp - relative
+  [ "$(stat_of previews)" -eq 1 ]
+}
+
+@test "another PATH restarts the worker's Neovim only when it finds another nvim" {
+  started
+  "$NVCAT" "$SAMPLE" > /dev/null
+  pid=$(stat_of nvim)
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  PATH=$BATS_TEST_TMPDIR/bin:$PATH "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
+  [ "$(stat_of nvim)" = "$pid" ]
+  ln -s "$(readlink -f "$(command -v nvim)")" "$BATS_TEST_TMPDIR/bin/nvim"
+  PATH=$BATS_TEST_TMPDIR/bin:$PATH "$NVCAT" "$SAMPLE" > /dev/null
+  [ "$(stat_of nvim)" != "$pid" ]
+}
+
 @test "a preview size the worker cannot draw goes the usual way: the same bytes" {
   started
   seq -f '-- line %g' 1 60 > "$BATS_TEST_TMPDIR/sizes.lua"

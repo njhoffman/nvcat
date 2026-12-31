@@ -14,13 +14,25 @@ WAIT_SECONDS = 2.0
 DEFAULT_BUDGET = 5.0  # As nvcat's --budget.
 # The sizes a worker's Neovim can draw as they are. nvcat fits the others to its limits, and takes 0 for unset.
 COLUMNS, LINES = range(12, 501), range(1, 1001)
+# config.py's path keys, which importing it to ask would slow every preview for.
+PATH_VARIABLES = {"NVCAT_CONFIG", "NVCAT_PLUGIN_DIRS", "NVCAT_RENDER_MARKDOWN", "NVCAT_ICONS", "NVCAT_PARSER_DIR", "NVCAT_LUA_PATH",
+                  "NVCAT_THEME", "NVCAT_MARKDOWN_OPTIONS", "NVCAT_PAGER_INIT"}
 
 
 def client_variable(name):
   """The variables that decide the config and color. The worker's Neovim runs under the latest client's."""
   if name in ("NVCAT_WORKER", "NVCAT_WORKER_DIR", "NVCAT_WORKER_IDLE", "NVCAT_WORKER_LIMIT", "NVCAT_TEST_SESSION"):
     return False
-  return name.startswith("NVCAT_") or name in ("NO_COLOR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HOME")
+  return name.startswith("NVCAT_") or name in ("NO_COLOR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "HOME", "PATH")
+
+
+def portable(name, value):
+  """Whether a variable means the same to the worker, which runs in / and with another environment: not a relative path, nor
+  one with a variable in it."""
+  if name not in PATH_VARIABLES or not value:
+    return True
+  parts = value.split(os.pathsep) if name == "NVCAT_PLUGIN_DIRS" else [value]
+  return all(part.startswith(("/", "~")) and "$" not in part for part in parts)
 
 
 def directory():
@@ -119,6 +131,9 @@ def preview(arguments):
     return None
   if int(columns) not in COLUMNS or int(lines) not in LINES:
     return None
+  environment = {name: value for name, value in os.environ.items() if client_variable(name)}
+  if not all(portable(*item) for item in environment.items()):
+    return None
   base = directory()
   if base is None:
     return None
@@ -133,7 +148,7 @@ def preview(arguments):
       return None
     connection.sendall(json.dumps({
       **request, "width": int(columns), "height": int(lines),
-      "environment": {name: value for name, value in os.environ.items() if client_variable(name)},
+      "environment": environment,
     }).encode() + b"\n")
     reply = receive(connection)
   except (OSError, ValueError):

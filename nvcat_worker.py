@@ -64,6 +64,14 @@ def fingerprint(files):
   return stamps
 
 
+def same_environment(ours, theirs, nvim):
+  """Whether two clients' environments give one Neovim. PATH only says which nvim that is, and differs between shells."""
+  if {**ours, "PATH": None} != {**theirs, "PATH": None}:
+    return False
+  name = os.path.basename(nvim)
+  return ours.get("PATH") == theirs.get("PATH") or shutil.which(name, path=ours.get("PATH")) == shutil.which(name, path=theirs.get("PATH"))
+
+
 def rss_mib(pid):
   with contextlib.suppress(OSError):
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
@@ -102,7 +110,7 @@ class Worker:
   def __init__(self, temporary):
     self.temporary = temporary
     self.renderer = None
-    self.environment = None
+    self.environment = self.nvim = None
     self.clean = False  # Whether the Neovim has no document, so that the next preview need not wait for its wiping.
     self.files = []
     self.stamps = []
@@ -124,7 +132,7 @@ class Worker:
     if links:
       links = settings["link_schemes"] or config.DEFAULT_LINK_SCHEMES
     paths = nvcat.find_paths(settings)
-    self.environment = environment
+    self.environment, self.nvim = environment, settings["nvim"]
     self.files = tracked(settings, paths)
     self.stamps = fingerprint(self.files)
     self.width, self.height = COLUMNS, LINES
@@ -139,7 +147,8 @@ class Worker:
   def current(self, environment):
     """Make the Neovim the one this request asks for: running, and not older than the files it read."""
     began = time.perf_counter()
-    stale = fingerprint(self.files) != self.stamps or environment != self.environment
+    stale = fingerprint(self.files) != self.stamps or not (
+      self.environment and same_environment(self.environment, environment, self.nvim))
     self.stats["stat_ms"].append(round((time.perf_counter() - began) * 1000, 3))
     del self.stats["stat_ms"][:-100]
     if self.renderer and not stale and self.renderer.process.poll() is None:
