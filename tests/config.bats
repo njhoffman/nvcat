@@ -140,6 +140,32 @@ colors() {
   [[ $output == *'38;2;255;0;0'* ]]
 }
 
+@test "~ and variables are expanded in the command of nvim, pager and editor" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/bin"
+  ln -s "$(command -v "${NVCAT_NVIM:-nvim}")" "$BATS_TEST_TMPDIR/home/bin/my-nvim"
+  unset NVCAT_NVIM
+  render
+  expected=$output
+  export NVCAT_RENDER_MARKDOWN NVCAT_ICONS NVCAT_PARSER_DIR
+  read -r NVCAT_RENDER_MARKDOWN NVCAT_ICONS NVCAT_PARSER_DIR < <(python3 -c '
+import sys; sys.path.insert(0, sys.argv[1])
+import config
+settings = config.load()[0]
+print(settings["render_markdown"], settings["icons"] or "", settings["parser_dir"])' "$ROOT")
+  for value in '~/bin/my-nvim' '$HOME/bin/my-nvim'; do
+    printf "nvim = '%s'\n" "$value" > "$CONFIG"
+    HOME=$BATS_TEST_TMPDIR/home render
+    [ "$status" -eq 0 ] || { echo "$value: $stderr"; return 1; }
+    [ "$output" = "$expected" ]
+  done
+  run python3 -c '
+import os, sys; sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = "/home/someone"
+import config, nvcat_cli
+print(nvcat_cli.command_line("~/bin/view -R \"~/a b\""), nvcat_cli.resolve_pager("~/bin/page"), config.expand_command("./nvim"))' "$ROOT"
+  [ "$output" = "['/home/someone/bin/view', '-R', '~/a b'] ['/home/someone/bin/page'] ./nvim" ] || { echo "$output"; return 1; }
+}
+
 @test "--nvim overrides the configured executable" {
   run "$NVCAT" --paging=never --nvim "$BATS_TEST_TMPDIR/no-nvim" "$SAMPLE"
   [ "$status" -eq 1 ]

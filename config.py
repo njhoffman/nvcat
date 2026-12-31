@@ -55,6 +55,11 @@ def expand(value):
   return Path(os.path.expandvars(os.path.expanduser(str(value))))
 
 
+def expand_command(value):
+  """An executable's name or path with ~ and variables expanded. Not as a Path, which would make ./nvim a name to look up."""
+  return os.path.expandvars(os.path.expanduser(value))
+
+
 def find_plugin(dirs, name):
   for directory in dirs:
     candidate = directory / name
@@ -167,7 +172,7 @@ def load(path=None):
       words = value if isinstance(value, list) else str(value).replace(",", " ").split()
       settings[key] = [str(word).lower() for word in words]
     else:
-      settings[key] = str(value)
+      settings[key] = expand_command(str(value)) if key == "nvim" else str(value)
   if settings["render_markdown"] is None:
     settings["render_markdown"] = find_plugin(settings["plugin_dirs"], "render-markdown.nvim")
     sources["render_markdown"] = "plugin_dirs"

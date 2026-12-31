@@ -884,13 +884,19 @@ def hyperlinks(mode, pager, paging, complete=True):
   return pager == "nvim" or os.path.basename(pager[0]) == "less" or not wants_pager(paging, complete)
 
 
+def command_line(value):
+  """A command line of the settings as its words, with ~ and variables expanded in the command's."""
+  words = shlex.split(value)
+  return [config.expand_command(word) for word in words[:1]] + words[1:]
+
+
 def resolve_pager(value):
   """"nvim" for the built-in pager, otherwise the external pager's argument list."""
   value = (value or "").strip() or "nvim"
   if value == "nvim":
     return "nvim"
   try:
-    return ["less", "-R"] if value == "less" else shlex.split(value)
+    return ["less", "-R"] if value == "less" else command_line(value)
   except ValueError as error:
     raise PreviewError(f"pager {value!r}: {str(error).lower()}") from None
 
@@ -1325,7 +1331,7 @@ def edit_loop(args, settings, paths):
   line, then page them again where they were. The editor must be able to save, and a process gives up writing outside its
   run's directory for good (restrict_writes), so this one stays outside. Returns the exit status; in a child, None."""
   global REPORT
-  editor = shlex.split(settings["editor"] or "") or [settings["nvim"]]
+  editor = command_line(settings["editor"] or "") or [settings["nvim"]]
   while True:
     read_end, write_end = os.pipe()
     child = None
