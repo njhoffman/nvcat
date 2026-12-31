@@ -378,9 +378,33 @@ function M.keys(list)
   for _, lhs in ipairs(vim.list_extend({ "q", "<Esc>" }, M.LIST_KEYS)) do
     vim.keymap.set("n", lhs, close, { buffer = buf, nowait = true, silent = true })
   end
-  for lhs, rhs in pairs({ j = "<C-e>", k = "<C-y>", ["<Down>"] = "<C-e>", ["<Up>"] = "<C-y>", ["<Space>"] = "<C-f>" }) do
-    vim.keymap.set("n", lhs, rhs, { buffer = buf, nowait = true, silent = true })
+  -- Neovim scrolls a window until only its last line is left; this one stops with that line at the bottom, so a list
+  -- that is all in view does not scroll.
+  local last_top = #lines - height + 1
+  local function show_from(top)
+    top = math.max(1, math.min(top, last_top))
+    vim.fn.winrestview({ topline = top, lnum = math.max(top, math.min(vim.fn.line("."), top + height - 1)) })
   end
+  local page, half = math.max(1, height - 1), math.max(1, math.floor(height / 2))
+  for step, keys in pairs({
+    [1] = { "j", "<Down>", "<C-e>", "<C-n>", "<CR>", "+" }, [-1] = { "k", "<Up>", "<C-y>", "<C-p>", "-" },
+    [3] = { "<ScrollWheelDown>" }, [-3] = { "<ScrollWheelUp>" },
+  }) do
+    for _, lhs in ipairs(keys) do
+      vim.keymap.set("n", lhs, function() show_from(vim.fn.line("w0") + step * vim.v.count1) end,
+        { buffer = buf, nowait = true, silent = true })
+    end
+  end
+  for lhs, step in pairs({ ["<Space>"] = page, ["<C-f>"] = page, ["<PageDown>"] = page, ["<C-b>"] = -page,
+    ["<PageUp>"] = -page, ["<C-d>"] = half, ["<C-u>"] = -half }) do
+    vim.keymap.set("n", lhs, function() show_from(vim.fn.line("w0") + step) end, { buffer = buf, nowait = true, silent = true })
+  end
+  -- Any other way to scroll, such as zt.
+  vim.api.nvim_create_autocmd("WinScrolled", { buffer = buf, callback = function()
+    if vim.api.nvim_get_current_win() == popup and vim.fn.line("w0") > last_top then
+      show_from(last_top)
+    end
+  end })
   vim.api.nvim_create_autocmd({ "WinLeave", "VimResized" }, { buffer = buf, once = true, callback = vim.schedule_wrap(close) })
 end
 

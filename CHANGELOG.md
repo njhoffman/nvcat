@@ -6,6 +6,12 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.53.1] - 2026-12-31
+
+### Fixed
+
+- The list of keys (`Ctrl-/`) no longer scrolls past its last line, and does not scroll up or down when it is all in view.
+
 ## [0.53.0] - 2026-12-31
 
 ### Added

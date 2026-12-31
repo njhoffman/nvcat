@@ -341,6 +341,9 @@ LUA
   printf 'pager_init = "%s"\n' "$BATS_TEST_TMPDIR/init.lua" > "$NVCAT_CONFIG"
   PAGER_STEPS='[["\u001f", "j k scroll"], ["\u001b[47;6u", null], ["G", "PAGER_BOTTOM"], ["\u001b[47;6u", "Keys"], [" ", "INIT_DESCRIBED"], ["\u001b", null], ["gg", "PAGER_TOP"], ["\u001b?", "Keys"], [" ", "InitForwards"], ["q", null], ["G", "PAGER_BOTTOM"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always
+  # Scrolling stops with the last line at the bottom: from there a few lines up is the top again.
+  PAGER_STEPS='[["\u001f", "Keys"], ["  jjjj\u0006G", "Set mark a"], ["ztkkkkkkkkkk", "nvcat"], ["q", null], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
   PAGER_STEPS='[["\u001bb", "░"], ["\u001f", "Scrollbar on or off"], ["q", null], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always --no-scrollbar
   several_init
