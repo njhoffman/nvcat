@@ -34,17 +34,20 @@ Reviewed: 2026-12-31
   same problem. `client_variable()` also leaves out `PATH`, which picks the default `nvim`. Send the client's directory and resolve
   against it, or make the paths absolute in the client.
   Done in 0.56.1: the client leaves such settings to nvcat; `PATH` counts when it finds another nvim. Relative paths inside config.toml are not covered.
-- [~] **Highlight a line, with context above it, for grep previews.** (p2) [feature] (added 2026-12-31) The README's `rg | fzf` recipe passes `--start-line {2}`: the match
+- [x] **Highlight a line, with context above it, for grep previews.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 12:28) The README's `rg | fzf` recipe passes `--start-line {2}`: the match
   is the first row, with nothing above it and nothing marking it. bat has `--highlight-line`. Add `--highlight-line N` (a line
   highlight in Neovim) and a way to place that line in the middle of the viewport; Neovim knows the screen rows, so wrapping and
   virtual lines do not shift it as they do fzf's `+{2}`. The worker's client has to serve both switches, or these previews miss it.
-- [~] **Read input that already has ANSI colors.** (p2) [feature] (added 2026-12-31) `git diff --color | nvcat` shows `^[[31mred^[[0m` as text, so nvcat cannot be `PAGER`,
+  Done in 0.57.0. `--highlight-line N`, centred unless `--start-line` is given, in prints, previews, the worker and the pager.
+- [x] **Read input that already has ANSI colors.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 12:28) `git diff --color | nvcat` shows `^[[31mred^[[0m` as text, so nvcat cannot be `PAGER`,
   `GIT_PAGER` with delta, or `MANPAGER`, which nvimpager (that nvcat replaced) could. Parse SGR into extmarks and drop every other sequence, so
   that the terminal-safety rule holds. From nvimpager: color still on at the end of the input must be drawn (nvimpager#112); take
   colors 0-15 from the theme's `terminal_color_N` (#111); one mark per sequence is slow for delta's output (#113: 135,000 sequences in
   12,800 lines), so merge equal neighbours. Decide first: detect it, or ask for a switch.
-- [~] **Line numbers in printed output.** (p3) [feature] (added 2026-12-31) The pager has `Alt-n`; `nvcat -c`, viewports and previews have nothing like `cat -n` or bat's
+  Done in 0.57.0. From a pipe by itself, from a file with `--ansi` (`ansi.py`). A log file's escapes still show as text by default.
+- [x] **Line numbers in printed output.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) The pager has `Alt-n`; `nvcat -c`, viewports and previews have nothing like `cat -n` or bat's
   `--style=numbers`. In Markdown the numbers would be source lines, blank on virtual rows. nvimpager was asked for this twice (#26, #95).
+  Done in 0.57.0. `-n`, `--number`, off by default. Under bat nvcat numbers the rows itself, since bat's own config can turn its numbers off.
 
 ## Performance
 
@@ -61,9 +64,10 @@ Reviewed: 2026-12-31
   render-markdown#735 ("table unit exceeds column width"). `Renderer.pump()` already has the error in `self.errors`: once one has come and
   no frame follows shortly, fall back at once and name it. This matters for any future bug of the plugin's, not only that one.
   Done in 0.55.3 (`Renderer.check_errors()`): any error Neovim reports goes to bat at once, with its text; 0.2 s for that table.
-- [~] **Several printed files start a Neovim each, one after another.** (p3) [perf] (added 2026-12-31) `each_file()` forks per file: 1.10 s for eight one-line Markdown files
+- [x] **Several printed files start a Neovim each, one after another.** (p3) [perf] (added 2026-12-31) (done 2026-12-31 12:28) `each_file()` forks per file: 1.10 s for eight one-line Markdown files
   against 0.21 s for one (one run each). Render them in one Neovim, as the worker does between documents (`reused`, `nvcat.reset()`), or start the
   next while the current one prints. The sandbox allows one run directory per process, which one Neovim for all would satisfy.
+  Done in 0.57.0. Up to four processes render ahead and print in turn. One shared Neovim would have needed one run directory for several files.
 
 ## Rendering fidelity and larger documents
 
@@ -112,13 +116,15 @@ Reviewed: 2026-12-31
   asked for never comes. Reproduced: `--columns 10` and `11` fall back "over the budget", 12 renders. fzf previews under 12 columns are fitted
   to 10 and stall too. Render at 12 and cut the rows, as `MIN_GRID_ROWS` does for height, or make 12 the minimum.
   Done in 0.56.1: they go to bat at once, which prints at any width; cutting rows drawn at 12 would lose text.
-- [~] **The default colors are for a dark background only.** (p2) [feature] (added 2026-12-31) Without a theme, plain text is printed in Neovim's dark-background foreground (`#E0E2EA`) on
+- [x] **The default colors are for a dark background only.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 12:28) Without a theme, plain text is printed in Neovim's dark-background foreground (`#E0E2EA`) on
   the terminal's own background, which is hard to read on a light terminal. An embedded Neovim has no terminal to ask, so 'background' stays dark.
   Add a `background` key (`dark`, `light`, `auto`); `auto` asks the terminal (OSC 11, with a short limit) where there is one, and reads
   `COLORFGBG` otherwise. fzf previews have no terminal to ask, so they need the key.
-- [~] **Colors for terminals without 24-bit color.** (p3) [feature] (added 2026-12-31) `Renderer.sgr()` writes only `38;2`/`48;2`, whatever the terminal. The Linux console and other
+  Done in 0.57.0. `background = auto`, `dark` or `light`: auto asks the terminal, then reads COLORFGBG, else dark.
+- [x] **Colors for terminals without 24-bit color.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) `Renderer.sgr()` writes only `38;2`/`48;2`, whatever the terminal. The Linux console and other
   terminals without truecolor show wrong colors or none. Map to the 256 or 16 colors by a `color_depth` key; do not guess from `COLORTERM`
   in a pipe or a preview, where it is often missing.
+  Done in 0.57.0. `color_depth = 24bit`, `256` or `16`. It does not guess from the terminal.
 - [ ] **Tables without a closing pipe are shown raw.** (p3) [bug] (added 2026-12-31) GitHub renders `| a | b` rows with no last `|`; render-markdown does not
   (render-markdown#673, open). Reproduced with v8.15.0. Follow the issue; a fix in nvcat would have to change the text, which it must not.
 
@@ -143,9 +149,10 @@ Reviewed: 2026-12-31
   `should_page()` pages only above `lines`, but the prompt that follows takes a row or more and scrolls the top away. Page from `lines` rows
   on, and consider a key for prompts of several rows.
   Done in 0.56.1: reproduced and fixed. No key for prompts of several rows, until someone needs it.
-- [~] **Show piped input in the pager as it arrives.** (p3) [feature] (added 2026-12-31) stdin is read to its end first, so `make 2>&1 | nvcat` shows nothing until make is done. nvimpager
+- [x] **Show piped input in the pager as it arrives.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) stdin is read to its end first, so `make 2>&1 | nvcat` shows nothing until make is done. nvimpager
   has an open pull request for this (nvimpager#114: a screenful decides between printing and paging, then a FIFO feeds the buffer). For nvcat: the process
   outside the sandbox appends to the copy, and `--follow` reads it; that would also give `--follow` for stdin.
+  Done in 0.57.0. Paged once a screenful has come and the input goes on for 0.15 s; a process outside the sandbox appends to the copy.
 
 ## Portability and repeatable validation
 
@@ -158,12 +165,14 @@ Reviewed: 2026-12-31
   samples together, to a commit with 980585a (the fix for render-markdown#735) or the release after it. Consider running the nightly workflow
   on the plugin's main branch too, as it does for Neovim.
   Done in 0.56.1: pinned at 980585a (v8.15.0-3), and the nightly workflow has a job with the plugins' newest commits.
-- [~] **nvcat does not run without Landlock.** (p3) [feature] (added 2026-12-31) `restrict_writes()` raises where the kernel or a container has no Landlock, and nothing renders. Decide: keep
+- [x] **nvcat does not run without Landlock.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) `restrict_writes()` raises where the kernel or a container has no Landlock, and nothing renders. Decide: keep
   refusing, with a message that says so and `--check` reporting it as an error (it prints "unavailable" and then "ok"), or a `sandbox = "optional"` key
   that warns and goes on. Not silently: "never changes its input" rests on it.
-- [~] **Find plugins of a Neovim run with `NVIM_APPNAME`.** (p3) [feature] (added 2026-12-31) `config.defaults()` looks only under `~/.local/share/nvim`. With `NVIM_APPNAME=lazyvim` the plugins and parsers
+  Done in 0.57.0. `sandbox = "optional"` warns and goes on. The default still refuses, and `--check` fails.
+- [x] **Find plugins of a Neovim run with `NVIM_APPNAME`.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) `config.defaults()` looks only under `~/.local/share/nvim`. With `NVIM_APPNAME=lazyvim` the plugins and parsers
   are in `~/.local/share/lazyvim`, and every path has to be set by hand. Use the variable for the defaults of `plugin_dirs` and
   `parser_dir`; `isolated_environment()` can go on hiding it from Neovim. The worker's client has to pass it on.
+  Done in 0.57.0. Done as described.
 - [ ] **neovim#43655 rewrites the hook that `index_conceal` patches.** (p3) [chore] (added 2026-12-31) The open pull request drops `_on_conceal_line`, adds conceal for 32 rows at a time and lets a
   long parse go on asynchronously. If it lands in 0.14, `index_conceal` may be unnecessary, or serve single rows nobody asks for, and
   `_ts_force_sync_parsing` may mean something else. When it merges, run `benchmarks/compare` with `NVCAT_HIGHLIGHT_INDEX=0` and drop the index if it no longer pays.
@@ -174,12 +183,16 @@ Reviewed: 2026-12-31
   are (reproduced through `nvcat-dispatch`), so its text can read differently from its bytes (Trojan Source). bat 0.27 has `--sanitize=always`, which
   replaces them. Use it where bat has it, else extend `UNSAFE_*` in `nvcat_cli.py` and gen-dispatch's sed scripts; a joiner inside an emoji is legitimate.
   Done in 0.56.1: nvcat's own filters replace them; `--sanitize` would show a log's colors as noise.
-- [~] **Landlock could also stop network access and signals.** (p3) [feature] (added 2026-12-31) `readonly.py` handles file writes only. From ABI 4 it can deny TCP bind and connect, from ABI 6 signals and abstract sockets
+- [x] **Landlock could also stop network access and signals.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) `readonly.py` handles file writes only. From ABI 4 it can deny TCP bind and connect, from ABI 6 signals and abstract sockets
   outside the sandbox. A renderer of untrusted documents needs none of these. The external pagers, the clipboard tools and `gx` run in it too, so check
   those first; apply it only where the ABI has it.
+  Done in 0.57.0. Only for the Neovim that prints or previews; the pager keeps both.
 
 ## Filetype support
 
-- [~] **Render `.qmd`, `.Rmd`, `.mdx` and notebooks as Markdown.** (p3) [feature] (added 2026-12-31) `.qmd` and `.Rmd` route to Neovim's `quarto` and `rmd`, and `.qmd` prints as raw text; `.mdx` goes to bat from the router and prints raw from
+- [x] **Render `.qmd`, `.Rmd`, `.mdx` and notebooks as Markdown.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 12:28) `.qmd` and `.Rmd` route to Neovim's `quarto` and `rmd`, and `.qmd` prints as raw text; `.mdx` goes to bat from the router and prints raw from
   nvcat. render-markdown can draw all three: load them with the Markdown parser, keeping `{r}` fences colored as R. `.ipynb` goes to bat as JSON;
   turning its cells into Markdown is a larger step (outputs, images), to decide on its own.
+  Done in 0.57.0. `.qmd`, `.Rmd`, `.smd` and `.mdx`; notebooks are an item of their own, below.
+- [ ] **Render Jupyter notebooks.** (p3) [feature] (added 2026-12-31) `.ipynb` is JSON: nvcat would convert its cells to Markdown with
+  fenced code and text outputs first. Split from the `.qmd`, `.Rmd` and `.mdx` item.

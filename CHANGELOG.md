@@ -6,6 +6,34 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-31
+
+### Added
+
+- `--highlight-line N` marks a source line. A viewport has it in the middle, whatever rows the rendering adds, and the nvim pager opens
+  at it: `rg ... | fzf --preview 'nvcat --highlight-line {2} -- {1}'`.
+- Input from a pipe that has ANSI colors shows them: `git diff --color | nvcat`, or nvcat as `GIT_PAGER`, `PAGER` or `MANPAGER`. Colors 0 to
+  15 are the theme's, man's bold and underline work too, and every other escape sequence is dropped. `--ansi` does the same for a file.
+- Input from a pipe is paged as it comes, from the first screenful on: `make 2>&1 | nvcat`. The view stays at the end after `G`, and `q` ends
+  the writer, as with less.
+- `-n`, `--number`: the source's line numbers in printed output, previews and the pager.
+- `background` (`auto`, `dark`, `light`): the default colors suit a light terminal. `auto` asks the terminal, then reads `COLORFGBG`.
+- `color_depth` (`24bit`, `256`, `16`) for terminals without 24-bit color.
+- `sandbox = "optional"` renders, with a warning, where there is no Landlock.
+- `.qmd`, `.Rmd` and `.mdx` files render as Markdown.
+- The plugins and parsers of the setup `NVIM_APPNAME` names are found.
+
+### Changed
+
+- Several printed files take about a third less time: up to four render at once. They print in order as before.
+- A Neovim that prints or previews has no TCP network, and cannot signal other processes or reach their abstract sockets, where the kernel
+  supports that. The pagers are as before.
+- `--check` fails, instead of saying ok, where there is no Landlock and `sandbox` is `required`.
+
+### Fixed
+
+- A viewport of input over 10 MiB starts at `--start-line` instead of at the first line.
+
 ## [0.56.1] - 2026-12-31
 
 ### Changed
