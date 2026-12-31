@@ -27,7 +27,7 @@ def version():
 class Switch:
   """One switch. forms: every spelling, as --help lists them (short forms first); flags: those argparse is given
   (default: forms). value: the placeholder of a value it takes; optional: the value may be left out (then only
-  as --name=VALUE). values: (word, description) pairs, the values it allows, which help names and completion
+  as --name=VALUE; nvcat_cli.bare_values also takes --paging's as the next word). values: (word, description) pairs, the values it allows, which help names and completion
   offers (an UPPERCASE word among them stands for any value of that kind); complete: what else completion offers
   (filetype, command, number). default: the default as help states it; initial: argparse's default. argparse:
   add_argument's other keywords. group: argparse's mutually exclusive group, which the zsh completion keeps apart too."""
@@ -98,8 +98,9 @@ NVCAT_SWITCHES = [
          "every installed parser's queries too", group="mode", action="store_true"),
   Switch(["--start-line"], "The first source line of a viewport", value="N", complete="number", default=1,
          initial=1, type="positive"),
-  Switch(["--paging"], "Page the complete document; auto pages it on a terminal outside fzf and Neovim when it "
-         "is taller than the screen", value="WHEN",
+  Switch(["-p", "--paging"], "Page the complete document; auto pages it on a terminal outside fzf and Neovim when "
+         "it is taller than the screen. Alone: always", value="WHEN", optional=True, nargs="?", const="always",
+         choices=["auto", "always", "never"],
          values=[("auto", "on a terminal, when taller than the screen"), ("always", "always page"),
                  ("never", "print")], default="auto", initial="auto"),
   Switch(["-c", "--cat"], "Print without paging, as --paging=never (the last of the two wins)", dest="paging",
@@ -364,7 +365,7 @@ VALUE_TOPICS = {
   "always": ("Always on: a value of --paging, --color and --hyperlinks",
              "always turns the behavior on whatever the output goes to, a pipe included.",
              [("nvcat --color=always README.md | less -R", "Keep the colors through a pipe to less"),
-              ("nvcat --paging=always README.md", "Page README.md even when it fits on the screen")]),
+              ("nvcat --paging=always README.md", "Page README.md even when it fits on the screen, as -p does")]),
   "never": ("Always off: a value of --paging, --color and --hyperlinks",
             "never turns the behavior off, also on a terminal.",
             [("nvcat --paging=never README.md", "Print README.md without paging, as -c does"),

@@ -97,6 +97,31 @@ in_pty() {
   [ "$(pager_input "$BATS_TEST_TMPDIR/out" | grep -c 'package')" -eq 1 ]
 }
 
+@test "-p and a bare --paging always page, and leave the next word as the file" {
+  for flags in -p --paging '-c -p' '-p --columns 80' '--paging always' '-p always' -palways; do
+    # shellcheck disable=SC2086  # Several words.
+    "$NVCAT" $flags "$FIXTURES/kdl/config.kdl" > "$BATS_TEST_TMPDIR/out"
+    [ "$(head -1 "$BATS_TEST_TMPDIR/out")" = ==PAGED== ] || { echo "$flags"; return 1; }
+  done
+  "$NVCAT" "$FIXTURES/kdl/config.kdl" -p > "$BATS_TEST_TMPDIR/out"
+  [ "$(head -1 "$BATS_TEST_TMPDIR/out")" = ==PAGED== ]
+}
+
+@test "--paging and -p still take auto, always or never as the next word; after -- it is a file" {
+  for flags in '--paging never' '-p never' -pnever '--paging auto' '-p -c'; do
+    # shellcheck disable=SC2086
+    "$NVCAT" $flags "$FIXTURES/kdl/config.kdl" > "$BATS_TEST_TMPDIR/out"
+    [ "$(head -1 "$BATS_TEST_TMPDIR/out")" != ==PAGED== ] || { echo "$flags"; return 1; }
+  done
+  cd "$BATS_TEST_TMPDIR"
+  printf 'a file named never\n' > never
+  "$NVCAT" --color never -p -- never > out
+  [ "$(head -1 out)" = ==PAGED== ]
+  grep -q 'a file named never' out
+  run "$NVCAT" --paging=nope never
+  [ "$status" -eq 2 ] && [[ $output == *'invalid choice'* ]]
+}
+
 @test "always rejects viewport options" {
   run "$NVCAT" --paging=always --lines 5 "$LONG"
   [ "$status" -eq 1 ]

@@ -1044,10 +1044,20 @@ def environment_number(parser, name):
   return int(value)
 
 
-def bare_pace(arguments):
-  """arguments with a bare --pace spelled --pace=on, so that argparse does not take the file after it as the rate."""
+def bare_values(arguments):
+  """arguments with a bare --pace spelled --pace=on and a bare --paging or -p --paging=always, so that argparse does not
+  take the file after it as the value. --paging took its value as the next word before it could be bare, and still does
+  when that word is one of its values."""
   end = arguments.index("--") if "--" in arguments else len(arguments)
-  return ["--pace=on" if argument in ("--pace", "--pac") else argument for argument in arguments[:end]] + arguments[end:]
+  result = []
+  for index, argument in enumerate(arguments[:end]):
+    if argument in ("--pace", "--pac"):
+      argument = "--pace=on"
+    elif argument in ("-p", "--paging", "--pagin", "--pagi") and arguments[index + 1 : index + 2] not in (
+        ["auto"], ["always"], ["never"]):
+      argument = "--paging=always"
+    result.append(argument)
+  return result + arguments[end:]
 
 
 def parse_arguments(parser, arguments):
@@ -1084,7 +1094,7 @@ def main():
   parser = nvcat_spec.parser()
   if word := command_word(sys.argv[1:]):
     return globals()[COMMANDS[word]](parser, word, sys.argv[2:])
-  args = parse_arguments(parser, bare_pace(sys.argv[1:]))
+  args = parse_arguments(parser, bare_values(sys.argv[1:]))
   if args.filetypes:
     return list_filetypes()
   if not args.files and not args.check:

@@ -56,7 +56,7 @@ def bash():
     condition = "((equals))" if switch.optional else "true"
     cases.append(f"    {'|'.join(switch.forms)})\n      if {condition}; then\n        {body}\n        return\n      fi\n"
                  "      ;;")
-  switches = " ".join(form + ("=" if switch.value and switch.optional else "")
+  switches = " ".join(form + ("=" if switch.optional and form.startswith("--") else "")
                       for switch in nvcat.switches for form in switch.forms)
   commands = " ".join(name for command in nvcat.commands for name in [command.name, *command.aliases])
   operand_cases = []
@@ -280,9 +280,16 @@ def fish_lines(program):
     if switch.value and not switch.optional:
       parts.append("-x")
     parts += ["-d", fish_quote(switch.summary)]
-    lines.append(" ".join(parts))
+    line = " ".join(parts)
+    if switch.value and switch.optional:
+      # Without -x or -r, fish offers the values after = only: after a space the word is a file. The switch's own line
+      # comes last, as fish describes the switch with the last one.
+      long = next(form[2:] for form in switch.forms if form.startswith("--"))
+      lines += [f"complete -c {name} -l {long} -f -a {fish_quote(word)}" + (f" -d {fish_quote(text)}" if text else "")
+                for word, text in described(switch)]
+    lines.append(line)
     if not switch.value or switch.optional:
-      continue  # fish would offer a value that may be left out after a space too, where the word is a file.
+      continue
     long = next(form[2:] for form in switch.forms if form.startswith("--"))
     for word, text in described(switch):
       lines.append(f"complete -c {name} -l {long} -x -a {fish_quote(word)}" + (f" -d {fish_quote(text)}" if text else ""))

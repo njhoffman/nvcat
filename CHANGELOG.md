@@ -6,6 +6,22 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-31
+
+### Added
+
+- `-p`, short for `--paging`, and both work without a value: `nvcat -p FILE` and `nvcat --paging FILE` always page, as
+  `--paging=always` does. `auto`, `always` or `never` as the next word is still the value (`--paging never FILE`), so a
+  file of that name goes after `--`.
+
+### Changed
+
+- The completions offer `--paging`'s values after `=` only, since the word after a bare `--paging` can be a file.
+
+### Fixed
+
+- The fish completion offers the values of `--pace` and `--statusline` after `=`.
+
 ## [0.47.1] - 2026-12-12
 
 ### Fixed

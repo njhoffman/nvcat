@@ -68,8 +68,9 @@ bash_complete() {
 @test "completions bash: options, values, the = form, shells and files" {
   "$NVCAT" completions bash > "$SCRIPT"
   bash -n "$SCRIPT"
-  [ "$(bash_complete nvcat --pagi)" = --paging ]
-  [ "$(bash_complete nvcat --paging al)" = always ]
+  [ "$(bash_complete nvcat --pagi)" = --paging= ]
+  [ "$(bash_complete nvcat -p)" = -p ]
+  [ -z "$(bash_complete nvcat --paging al | tr -d '\n')" ]  # Alone it means always; the next word is a file.
   [ "$(bash_complete nvcat --paging = al)" = always ]
   [ "$(bash_complete nvcat --paging = | tr '\n' ' ')" = 'auto always never ' ]
   [ "$(bash_complete nvcat --hyperlinks ne)" = never ]
@@ -187,8 +188,13 @@ bash_complete() {
   "$NVCAT" completions fish > "$SCRIPT"
   fish --no-execute "$SCRIPT"
   ask() { fish --no-config -c 'source $argv[1]; complete -C $argv[2]' "$SCRIPT" "$1" | cut -f1; }
-  [ "$(ask 'nvcat --pagi')" = --paging ]
-  [[ $(ask 'nvcat --paging=al') == *always* ]]
+  [[ $(ask 'nvcat --pagi') == --paging* ]]
+  [ "$(ask 'nvcat --paging=al')" = --paging=always ]
+  [ "$(ask 'nvcat --statusline=powe')" = --statusline=powerline ]
+  cd "$BATS_TEST_TMPDIR"
+  touch alone.md
+  [ "$(ask 'nvcat --paging al')" = alone.md ]  # Without =, the next word is a file.
+  [ "$(ask 'nvcat -p al')" = alone.md ]
   [ "$(ask 'nvcat --hyperlinks ne')" = never ]
   [ "$(ask 'nvcat completions z')" = zsh ]
   [[ $(ask 'nvcat --filetype markdow') == *markdown* ]]

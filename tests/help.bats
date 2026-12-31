@@ -119,7 +119,7 @@ setup() {
     run env ${given%% *} "$NVCAT" ${given#* }
     [ "$status" -eq 0 ]
     [[ $output == *$'\e[1mSwitches:\e[0m'* ]]
-    [[ $output == *$'  \e[36m--paging\e[0m=\e[2mWHEN\e[0m'* ]]
+    [[ $output == *$'  \e[36m-p\e[0m \e[2mWHEN\e[0m, \e[36m--paging\e[0m=\e[2mWHEN\e[0m'* ]]
     [ "$(sed 's/\x1b\[[0-9;]*m//g' <<<"$output")" = "$plain" ]
   done
   run env NO_COLOR=1 CLICOLOR_FORCE=1 "$NVCAT" --help

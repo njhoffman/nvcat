@@ -3,7 +3,7 @@
 nvcat renders Markdown and about 400 other filetypes with the user's Neovim appearance, as cat, pager and fzf
 preview. Preserve that output while cutting preview latency and keeping it portable to other machines.
 
-Reviewed: 2026-12-11
+Reviewed: 2026-12-31
 
 ## CLI and fzf integration
 
@@ -177,6 +177,13 @@ Reviewed: 2026-12-11
 - [x] **The generated router has unreachable patterns.** (p3) [chore] (done 2026-11-05 23:39) `shellcheck` gives 32 warnings on `nvcat-dispatch`,
   among them `*/*_log` after `*_log` (line 66), which can never match. `gen-dispatch` could drop globs a previous pattern
   of the same `case` covers, for a shorter script and a clean lint.
+- [ ] **`cat conf.d/*.conf` shows several files with bat.** (p2) [feature] (added 2026-12-31) `~/.shell/scripts/bat-dynamic` tries
+  nvcat for exactly one file; several go to bat, which has no colors for most `.conf` files. nvcat prints several files
+  unpaged, with nothing between them to say which is which, and refuses `-p` and `--follow` with more than one. Needs a
+  decision: headers between files, and one pager over all of them or one per file. bat-dynamic then passes several on.
+- [ ] **gen-dispatch writes its outputs in place.** (p3) [bug] (added 2026-12-31) `gen-dispatch` rewrites `nvcat-dispatch` and
+  `filetypes.bat.json` with `write_text`, so a preview, or a second test run in the same checkout (setup_suite regenerates
+  both), can read a truncated file. Write a temporary file beside each and `os.replace` it.
 
 ## Performance
 
@@ -414,6 +421,9 @@ Reviewed: 2026-12-11
   until killed by hand; a busy Lua loop ignores SIGTERM, so they needed SIGKILL. Wrap each in
   `timeout -s KILL N` (or a helper that does), so a hang fails its test and leaves nothing running; consider having
   the "Neovim left running" check cover these direct calls too.
+- [ ] **Two stale statements in the README's limits.** (p3) [docs] (added 2026-12-31) The end of README.md says "there is no
+  persistent worker" (`NVCAT_WORKER=1` starts one) and "Released-Neovim compatibility remains unverified" (CI tests
+  v0.11.7 and v0.12.6).
 
 ## Filetype support
 

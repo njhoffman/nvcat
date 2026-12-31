@@ -174,10 +174,10 @@ Switches:
                                screen rows; with --check, compile every
                                installed parser's queries too
   --start-line=N               The first source line of a viewport (default: 1)
-  --paging=WHEN                Page the complete document; auto pages it on a
+  -p WHEN, --paging=WHEN       Page the complete document; auto pages it on a
                                terminal outside fzf and Neovim when it is taller
-                               than the screen (auto, always, never; default:
-                               auto)
+                               than the screen. Alone: always (auto, always,
+                               never; default: auto)
   -c, --cat                    Print without paging, as --paging=never (the last
                                of the two wins)
   -f, -t, --follow, --tail     Page the file and reload it as it changes,
@@ -364,7 +364,7 @@ Scrolling works differently in each mode:
 taller than the screen, and prints it otherwise. It always prints when stdout is piped, for a viewport
 (`--lines`, `--start-line`), inside fzf previews (`FZF_PREVIEW_COLUMNS`/`FZF_PREVIEW_LINES` set), and inside
 Neovim terminal buffers (`$NVIM` set), which covers Telescope's previewer even though it provides a terminal.
-`--paging=always` pages even short documents; `--paging=never` (or `-c`/`--cat`) always prints. When
+`--paging=always`, or `-p` or `--paging` alone, pages even short documents; `--paging=never` (or `-c`/`--cat`) always prints. When
 both `--cat` and `--paging` are given, the last one wins.
 
 The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), else `nvim`:
