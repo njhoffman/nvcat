@@ -6,6 +6,23 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.56.1] - 2026-12-31
+
+### Changed
+
+- Input over 10 MiB is printed as bat renders it, instead of after all of it is read: the first lines of a large log come at once, with
+  little memory. This also works for stdin that never ends, which used to fill `/tmp`.
+- A document with exactly as many rows as the terminal opens the pager. Printed, its first row scrolled away under the prompt.
+- Tested with render-markdown.nvim v8.15.0-3 and mini.icons v0.18.0-8.
+
+### Fixed
+
+- bat's output (large and binary files, and what `nvcat-dispatch` gives to bat) shows invisible and right-to-left control characters as `�`.
+  They could make a text read differently from its bytes. Error messages show them as `\u202e`.
+- With several files in the pager, a binary file or one over 10 MiB is a one-line notice instead of its raw bytes.
+- Widths of 10 and 11 columns, which Neovim cannot draw, go to bat at once instead of after 5 s.
+- fzf previews from the worker follow a relative `NVCAT_CONFIG` or other path variable, and a `PATH` that finds another `nvim`.
+
 ## [0.56.0] - 2026-12-31
 
 ### Added
