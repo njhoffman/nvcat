@@ -80,6 +80,24 @@ started() {
   [ "$(stat_of previews)" -eq 1 ]
 }
 
+@test "a preview size the worker cannot draw goes the usual way: the same bytes" {
+  started
+  seq -f '-- line %g' 1 60 > "$BATS_TEST_TMPDIR/sizes.lua"
+  export FZF_PREVIEW_COLUMNS FZF_PREVIEW_LINES
+  for size in 80x0 600x20 80x1500 0x20; do
+    FZF_PREVIEW_COLUMNS=${size%x*} FZF_PREVIEW_LINES=${size#*x}
+    NVCAT_WORKER=0 "$NVCAT" "$BATS_TEST_TMPDIR/sizes.lua" > "$BATS_TEST_TMPDIR/alone"
+    [ -s "$BATS_TEST_TMPDIR/alone" ]
+    "$NVCAT" "$BATS_TEST_TMPDIR/sizes.lua" | cmp - "$BATS_TEST_TMPDIR/alone" || { echo "$size"; return 1; }
+  done
+  [ "$(stat_of previews)" -eq 0 ]
+  [ "$(stat_of cancelled)" -eq 0 ]
+  FZF_PREVIEW_COLUMNS=12 FZF_PREVIEW_LINES=1
+  NVCAT_WORKER=0 "$NVCAT" "$BATS_TEST_TMPDIR/sizes.lua" > "$BATS_TEST_TMPDIR/alone"
+  "$NVCAT" "$BATS_TEST_TMPDIR/sizes.lua" | cmp - "$BATS_TEST_TMPDIR/alone"
+  [ "$(stat_of previews)" -eq 1 ]
+}
+
 @test "anything but one file in a preview goes the usual way" {
   started
   run --separate-stderr "$NVCAT" --lines 5 "$SAMPLE"

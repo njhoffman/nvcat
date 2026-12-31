@@ -12,6 +12,8 @@ import sys
 # How long a preview waits for a busy worker before rendering by itself.
 WAIT_SECONDS = 2.0
 DEFAULT_BUDGET = 5.0  # As nvcat's --budget.
+# The sizes a worker's Neovim can draw as they are. nvcat fits the others to its limits, and takes 0 for unset.
+COLUMNS, LINES = range(12, 501), range(1, 1001)
 
 
 def client_variable(name):
@@ -113,7 +115,9 @@ def preview(arguments):
   """The exit status of a preview the worker served, or None."""
   columns, lines = os.environ.get("FZF_PREVIEW_COLUMNS", ""), os.environ.get("FZF_PREVIEW_LINES", "")
   request = request_from(arguments)
-  if request is None or not (columns.isdigit() and lines.isdigit()):
+  if request is None or not (columns.isdecimal() and lines.isdecimal()):
+    return None
+  if int(columns) not in COLUMNS or int(lines) not in LINES:
     return None
   base = directory()
   if base is None:
