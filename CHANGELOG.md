@@ -6,6 +6,14 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-31
+
+### Added
+
+- `Ctrl-/` or `Ctrl-Shift-/` in the nvim pager lists its keys in a small window, with those that `pager_init` sets (by their `desc`, or
+  what they run). The same keys, `q` or `Esc` close it.
+- `Alt-b` hides and shows the pager's scrollbar.
+
 ## [0.52.0] - 2026-12-31
 
 ### Changed

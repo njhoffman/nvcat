@@ -1213,26 +1213,38 @@ function M.pager(session)
   end
   open_document(document)
   local own_keys = buffer_keys() -- An ftplugin's, which are not for the other files.
-  local map = function(lhs, rhs)
-    vim.keymap.set("n", lhs, rhs, { buffer = true, nowait = true, silent = true })
+  -- Keys with a description are listed by Ctrl-/, one line for each description, in this order.
+  local descriptions = {}
+  local map = function(lhs, rhs, desc)
+    vim.keymap.set("n", lhs, rhs, { buffer = true, nowait = true, silent = true, desc = desc })
+    if desc and not vim.list_contains(descriptions, desc) then
+      descriptions[#descriptions + 1] = desc
+    end
   end
-  map("q", "<Cmd>qa!<CR>")
-  map("<C-d>", "<Cmd>qa!<CR>")
-  map("<M-{>", "<Cmd>qa!<CR>")
-  map("<Space>", "<C-f>")
-  map("f", "<C-f>")
-  map("b", "<C-b>")
-  map("u", "<C-u>")
-  vim.keymap.set("n", ";", ":", { buffer = true, nowait = true }) -- Not silent, which would leave the command line undrawn.
-  map("<Esc>", "<Cmd>nohlsearch<Bar>lua if nvcat.ui then nvcat.ui.refresh() end<CR>")
+  map("q", "<Cmd>qa!<CR>", "Quit")
+  map("<C-d>", "<Cmd>qa!<CR>", "Quit")
+  map("<M-{>", "<Cmd>qa!<CR>", "Quit")
+  map("<Space>", "<C-f>", "Page down")
+  map("f", "<C-f>", "Page down")
+  map("b", "<C-b>", "Page up")
+  map("u", "<C-u>", "Half a page up")
+  descriptions[#descriptions + 1] = "Command line"
+  vim.keymap.set("n", ";", ":", { buffer = true, nowait = true, desc = "Command line" }) -- Not silent, which would leave the command line undrawn.
+  map("<Esc>", "<Cmd>nohlsearch<Bar>lua if nvcat.ui then nvcat.ui.refresh() end<CR>", "Clear search highlights")
   map("<M-w>", function()
     vim.wo.wrap = not vim.wo.wrap
-  end)
+  end, "Wrapping on or off")
   -- The status line and scrollbar (pager_ui.lua), before pager_init so that it can change their colors.
   local display = session.display ~= vim.NIL and session.display or nil
   if display then
     M.ui = dofile(session.paths.root .. "/pager_ui.lua").setup(display, document, index, #documents)
-    map("<M-s>", M.ui.toggle_statusline)
+    map("<M-s>", M.ui.toggle_statusline, "Status line on or off")
+    map("<M-b>", M.ui.toggle_scrollbar, "Scrollbar on or off")
+    for _, lhs in ipairs(M.ui.LIST_KEYS) do
+      map(lhs, function()
+        M.ui.keys(M.pager_keys)
+      end, "This list")
+    end
   end
   -- Keys that would change the buffer do nothing, rather than say that it cannot be changed.
   for _, lhs in ipairs(M.EDITING_KEYS.normal) do
@@ -1301,7 +1313,7 @@ function M.pager(session)
     restore_view(view)
   end
   -- Ctrl-o: quit, and nvcat prints the document as --cat does.
-  map("<C-o>", "<Cmd>cquit 100<CR>")
+  map("<C-o>", "<Cmd>cquit 100<CR>", #documents > 1 and "Quit and print all the files" or "Quit and print the file")
   -- Write what nvcat is to know when the pager quits: which document is shown, and the view of each.
   local function report_view()
     save_view()
@@ -1331,11 +1343,11 @@ function M.pager(session)
     end
     report_view()
     vim.cmd("cquit 101")
-  end)
+  end, "Edit the file, then come back")
   if session.follow then
     M.tail = M.follow(document.path)
   end
-  map("F", "G") -- less: follow again.
+  map("F", "G", "To the end; follow again") -- less: follow again.
   -- Alt-f starts or stops following the file, as --follow does; stdin was read once, so there is nothing to follow.
   map("<M-f>", function()
     local message
@@ -1355,8 +1367,37 @@ function M.pager(session)
     else
       vim.api.nvim_echo({ { message } }, false, {})
     end
-  end)
+  end, "Follow the file as it grows, on or off")
+  -- What Ctrl-/ lists: nvcat's keys by description, then pager_init's by theirs, or by what they run.
+  local function list_keys()
+    local keys, others = {}, {}
+    for name, entry in pairs(buffer_keys()) do
+      local key = entry.key
+      local rhs = key.rhs or ""
+      if entry.mode == "n" and not vim.deep_equal(entry, own_keys[name]) and (key.callback or (rhs ~= "" and rhs ~= "<Nop>")) then
+        local text = key.desc or (key.callback and "A function of pager_init's") or rhs:gsub("^<Plug>%(?(.-)%)?$", "%1")
+        if not keys[text] then
+          keys[text] = {}
+          if not vim.list_contains(descriptions, text) then
+            others[#others + 1] = text
+          end
+        end
+        table.insert(keys[text], key.lhs)
+      end
+    end
+    table.sort(others)
+    M.pager_keys = { nvcat = {}, pager_init = {} }
+    for _, text in ipairs(descriptions) do
+      if keys[text] then
+        table.insert(M.pager_keys.nvcat, { keys = keys[text], text = text })
+      end
+    end
+    for _, text in ipairs(others) do
+      table.insert(M.pager_keys.pager_init, { keys = keys[text], text = text })
+    end
+  end
   if #documents == 1 then
+    list_keys()
     return
   end
   -- Several files: L and H show the next and the previous one, round the ends. Each opens when it is first shown, and
@@ -1399,11 +1440,13 @@ function M.pager(session)
   end
   local next_key, previous_key = function() turn(vim.v.count1) end, function() turn(-vim.v.count1) end
   local mapped = buffer_keys()
-  for lhs, rhs in pairs({ L = next_key, H = previous_key }) do
-    if not mapped["n" .. lhs] or vim.deep_equal(mapped["n" .. lhs], own_keys["n" .. lhs]) then -- Not pager_init's own.
-      map(lhs, rhs)
+  for _, turning in ipairs({ { "L", next_key, "Next file" }, { "H", previous_key, "Previous file" } }) do
+    local name = "n" .. turning[1]
+    if not mapped[name] or vim.deep_equal(mapped[name], own_keys[name]) then -- Not pager_init's own.
+      map(unpack(turning))
     end
   end
+  list_keys()
   -- The keys of the first file's buffer, pager_init's too, for the others: they are set for a buffer, and pager_init runs once.
   keys = {}
   for name, entry in pairs(buffer_keys()) do
@@ -1431,6 +1474,9 @@ function M.follow(path)
     local current = signature(path)
     if current == nil or current == M.signature then
       return -- Removed (wait for it to come back) or unchanged.
+    end
+    if vim.api.nvim_get_current_win() ~= win then
+      return -- The list of keys is open: the timer reloads the file once it is closed.
     end
     M.signature = current
     local view = vim.fn.winsaveview()

@@ -377,7 +377,9 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   motions, and yanking work (a yank goes to the clipboard, unless it names a register), and resizing the terminal re-wraps
   the text. There is no 1,000-row limit and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
   never revealed. Keys added on top of Neovim's: `q`, `Ctrl-d` and `Alt-Shift-{` quit, `space`/`f` and `b` page down/up, `u`
-  scrolls half a page up, `;` opens the command line as `:` does, `Esc` clears search highlights and `Alt-w` turns wrapping off and on. Keys that would edit
+  scrolls half a page up, `;` opens the command line as `:` does, `Esc` clears search highlights `Alt-w` turns wrapping off and on, `Alt-b` the scrollbar, and `Ctrl-/` or `Ctrl-Shift-/` (also `Alt-/`
+  and `Alt-?`, which some terminals are set to send for them) lists the keys in a small window, with those of `pager_init`;
+  the same keys, `q` or `Esc` close it. Keys that would edit
   the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. `Ctrl-o` and `:w` quit and print the document, as `--cat`
   would. `Ctrl-e` opens the file in your editor at the cursor's line (the `editor` config key, by default the `nvim`
   one), and when the editor quits the pager shows the saved file where it was; a document from stdin cannot be edited. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
@@ -409,7 +411,7 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   `--statusline='{file}{=}{line}/{lines} {percent}'`. A scrollbar at the right edge shows where the view is,
   brighter while it scrolls, with a mark on each row that has search matches (`⠂` for one up to `⠿` for six or more) and
   the letter of each mark set with `m`; it hides while the whole file is in view, and `--no-scrollbar` (or
-  `scrollbar = false`) turns it off. Icons and separators are Nerd Font glyphs; set
+  `scrollbar = false`) turns it off, and `Alt-b` hides and shows it. `NvcatKey` is the color of the keys that `Ctrl-/` lists. Icons and separators are Nerd Font glyphs; set
   `nerd_font = false` for a terminal without one. The highlight groups `NvcatStatusLine`, `NvcatPowerA`, `NvcatPowerB`,
   `NvcatPowerC`, `NvcatScrollbar`, `NvcatScrollbarScrolling`, `NvcatScrollbarSearch`, `NvcatScrollbarCurrent` (the match at the cursor)
   and `NvcatScrollbarMark` (by default your theme's satellite.nvim groups, where it has them), and

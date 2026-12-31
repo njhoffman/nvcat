@@ -331,6 +331,25 @@ LUA
   PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["q", null]]' PAGER_ABSENT=░ session steps "$file" --paging=always --no-scrollbar
 }
 
+@test "Ctrl-/ lists the keys, with pager_init's, and closes with q; Alt-b hides and shows the scrollbar" {
+  cat > "$BATS_TEST_TMPDIR/init.lua" <<'LUA'
+return { apply = function()
+  vim.keymap.set("n", "<M-x>", "<Cmd>echo 1<CR>", { buffer = true, desc = "INIT_DESCRIBED" })
+  vim.keymap.set("n", "f", "<Plug>(InitForwards)", { buffer = true, remap = true })
+end }
+LUA
+  printf 'pager_init = "%s"\n' "$BATS_TEST_TMPDIR/init.lua" > "$NVCAT_CONFIG"
+  PAGER_STEPS='[["\u001f", "j k scroll"], ["\u001b[47;6u", null], ["G", "PAGER_BOTTOM"], ["\u001b[47;6u", "Keys"], [" ", "INIT_DESCRIBED"], ["\u001b", null], ["gg", "PAGER_TOP"], ["\u001b?", "Keys"], [" ", "InitForwards"], ["q", null], ["G", "PAGER_BOTTOM"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+  PAGER_STEPS='[["\u001bb", "░"], ["\u001f", "Scrollbar on or off"], ["q", null], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always --no-scrollbar
+  several_init
+  export NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/3'
+  # The status line keeps the file's position; and in the second file the list is the same.
+  PAGER_STEPS='[["L", "file 2/3"], ["\u001f", "Next file"], ["q", null], ["L", "file 3/3"], ["q", null]]' \
+    session steps third.md "$DOCUMENT" second.toml
+}
+
 @test "the config file sets the status line, scrollbar, wrapping and icons; --no-scrollbar wins" {
   state_init
   printf 'statusline = "[{lines}]"\nscrollbar = true\nwrap = false\nnerd_font = false\n' > "$NVCAT_CONFIG"

@@ -181,7 +181,11 @@ local function powerline(style)
   return table.concat(parts)
 end
 
+local last_line = ""
 function M.statusline()
+  if vim.api.nvim_get_current_win() ~= win then
+    return last_line -- The list of keys is open, and the tokens are the current window's.
+  end
   local ok, line = pcall(function()
     local style = STYLES[display.statusline]
     if display.statusline == "powerline" then
@@ -192,7 +196,8 @@ function M.statusline()
     end
     return "%#NvcatStatusLine#" .. fill(display.statusline, "NvcatStatusLine")
   end)
-  return ok and line or escape("nvcat: " .. tostring(line))
+  last_line = ok and line or escape("nvcat: " .. tostring(line))
+  return last_line
 end
 
 local function color(name, attribute)
@@ -216,6 +221,7 @@ function M.colors()
   local normal_bg = color("Normal", "bg") or 0
   local defaults = {
     NvcatStatusLine = { link = "StatusLine" },
+    NvcatKey = { link = "Special" },
     NvcatPowerA = { fg = normal_bg, bg = color("Directory", "fg") or color("Function", "fg") or 0x8888ff, bold = true },
     NvcatPowerB = { fg = color("Normal", "fg"), bg = color("Visual", "bg") or color("CursorLine", "bg") or 0x444444 },
     NvcatPowerC = { fg = color("StatusLine", "fg"), bg = color("StatusLine", "bg") or normal_bg },
@@ -283,6 +289,101 @@ function M.toggle_statusline()
   M.refresh()
 end
 
+-- Ctrl-/ and Ctrl-Shift-/ as Neovim may get them: a terminal without modified keys sends Ctrl-_ for the first, and one
+-- can be set to send Alt-/ and Alt-? for the two. The list names only the first two of these.
+M.LIST_KEYS = { "<C-/>", "<C-S-/>", "<C-_>", "<C-S-_>", "<C-?>", "<M-/>", "<M-?>" }
+
+-- A mapping's keys as the README writes them: <C-D> is Ctrl-d.
+local function key_name(lhs)
+  if lhs == " " then
+    return "Space"
+  end
+  local inner = lhs:match("^<(.+)>$")
+  if not inner then
+    return lhs
+  end
+  local names, modifiers = { C = "Ctrl-", M = "Alt-", A = "Alt-", S = "Shift-", T = "Alt-", D = "Super-" }, ""
+  while inner:match("^%u%-.") do
+    modifiers, inner = modifiers .. names[inner:sub(1, 1)], inner:sub(3)
+  end
+  if modifiers:find("Ctrl") and #inner == 1 then
+    inner = inner:lower()
+  end
+  return modifiers .. inner
+end
+
+-- Keys of Neovim's own worth knowing in a pager.
+local NEOVIM_KEYS = {
+  { "gg G", "Top, end" }, { "/ ? n N", "Search, next, previous" }, { "v V y", "Select, copy to the clipboard" },
+  { "ma 'a", "Set mark a, go to it" },
+}
+
+-- Ctrl-/: a window that lists the keys, from {nvcat, pager_init}, each {keys, text}. It closes with those keys, q or Esc.
+function M.keys(list)
+  local sections = { { "nvcat", {} }, { "pager_init", {} }, { "Neovim", NEOVIM_KEYS } }
+  for i, name in ipairs({ "nvcat", "pager_init" }) do
+    for _, entry in ipairs(list[name]) do
+      local names = vim.tbl_map(key_name, entry.text == "This list" and { M.LIST_KEYS[1], M.LIST_KEYS[2] } or entry.keys)
+      table.sort(names, function(a, b)
+        if #a ~= #b then
+          return #a < #b
+        end
+        return a < b
+      end)
+      table.insert(sections[i][2], { table.concat(names, " "), entry.text })
+    end
+  end
+  table.insert(sections[1][2], { ":w", count > 1 and "Quit and print the file shown" or "Quit and print the file" })
+  local key_width, lines, titles, width = 0, {}, {}, 0
+  for _, section in ipairs(sections) do
+    for _, row in ipairs(section[2]) do
+      key_width = math.max(key_width, vim.fn.strdisplaywidth(row[1]))
+    end
+  end
+  for _, section in ipairs(sections) do
+    if #section[2] > 0 then
+      lines[#lines + 1] = " " .. section[1]
+      titles[#lines] = true
+      for _, row in ipairs(section[2]) do
+        lines[#lines + 1] = ("  %s%s  %s "):format(row[1], (" "):rep(key_width - vim.fn.strdisplaywidth(row[1])), row[2])
+        width = math.max(width, vim.fn.strdisplaywidth(lines[#lines]))
+      end
+    end
+  end
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  local namespace = vim.api.nvim_create_namespace("nvcat_keys")
+  for i, line in ipairs(lines) do
+    vim.api.nvim_buf_set_extmark(buf, namespace, i - 1, 0,
+      { end_col = titles[i] and #line or 2 + key_width, hl_group = titles[i] and "Title" or "NvcatKey" })
+  end
+  local room_down, room_across = vim.o.lines - 4, vim.o.columns - 4
+  if room_down < 1 or room_across < 1 then
+    return
+  end
+  local height = math.min(#lines, room_down)
+  width = math.min(width, room_across)
+  local popup = vim.api.nvim_open_win(buf, true, { relative = "editor", style = "minimal", border = "rounded",
+    title = " Keys ", title_pos = "center", width = width, height = height, zindex = 60,
+    footer = height < #lines and " j k scroll " or nil, footer_pos = height < #lines and "center" or nil,
+    row = math.floor((vim.o.lines - height - 2) / 2), col = math.floor((vim.o.columns - width - 2) / 2) })
+  vim.wo[popup].scrolloff, vim.wo[popup].wrap = 0, false
+  local function close()
+    if vim.api.nvim_win_is_valid(popup) then
+      vim.api.nvim_win_close(popup, true)
+    end
+  end
+  for _, lhs in ipairs(vim.list_extend({ "q", "<Esc>" }, M.LIST_KEYS)) do
+    vim.keymap.set("n", lhs, close, { buffer = buf, nowait = true, silent = true })
+  end
+  for lhs, rhs in pairs({ j = "<C-e>", k = "<C-y>", ["<Down>"] = "<C-e>", ["<Up>"] = "<C-y>", ["<Space>"] = "<C-f>" }) do
+    vim.keymap.set("n", lhs, rhs, { buffer = buf, nowait = true, silent = true })
+  end
+  vim.api.nvim_create_autocmd({ "WinLeave", "VimResized" }, { buffer = buf, once = true, callback = vim.schedule_wrap(close) })
+end
+
 -- How many matches of the search each row of the scrollbar has, up to #MARKS, while its matches are highlighted.
 local function matches(height, total)
   local pattern = vim.fn.getreg("/")
@@ -344,6 +445,7 @@ end
 -- with a search match and the letter of each m mark. Hidden while the whole file is in view.
 function M.scrollbar()
   if not display.scrollbar or not vim.api.nvim_win_is_valid(win) then
+    hide_bar()
     return
   end
   local height, width = vim.api.nvim_win_get_height(win), vim.api.nvim_win_get_width(win)
@@ -393,6 +495,11 @@ function M.scrollbar()
       draw(row, set[row], "NvcatScrollbarMark", 60)
     end
   end
+end
+
+function M.toggle_scrollbar()
+  display.scrollbar = not display.scrollbar
+  M.scrollbar()
 end
 
 -- The window scrolled: the thumb is bright, until SCROLLING_MS without another scroll.
@@ -487,16 +594,14 @@ function M.setup(settings, shown, position, total)
     M.colors()
     M.refresh()
   end })
-  if display.scrollbar then
-    vim.api.nvim_create_autocmd("WinScrolled", { group = group, pattern = tostring(win), callback = scrolled })
-    local events = { "WinScrolled", "CursorMoved", "VimResized", "WinResized", "BufReadPost", "CmdlineLeave", "OptionSet" }
-    if vim.fn.exists("##MarkSet") == 1 then
-      events[#events + 1] = "MarkSet" -- Without it (before Neovim 0.12), a new mark shows at the next move.
-    end
-    vim.api.nvim_create_autocmd(events, { group = group, callback = vim.schedule_wrap(function()
-      pcall(M.scrollbar)
-    end) })
+  vim.api.nvim_create_autocmd("WinScrolled", { group = group, pattern = tostring(win), callback = scrolled })
+  local events = { "WinScrolled", "CursorMoved", "VimResized", "WinResized", "BufReadPost", "CmdlineLeave", "OptionSet" }
+  if vim.fn.exists("##MarkSet") == 1 then
+    events[#events + 1] = "MarkSet" -- Without it (before Neovim 0.12), a new mark shows at the next move.
   end
+  vim.api.nvim_create_autocmd(events, { group = group, callback = vim.schedule_wrap(function()
+    pcall(M.scrollbar)
+  end) })
   return M
 end
 
