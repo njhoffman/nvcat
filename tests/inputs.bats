@@ -114,6 +114,23 @@ detected() {
   grep -q '^nvcat: Neovim exited before completing the preview' "$BATS_TEST_TMPDIR/stderr"
 }
 
+@test "a byte that is not UTF-8 shows as itself and leaves the other characters alone; a latin1 file is still latin1" {
+  cd "$BATS_TEST_TMPDIR"
+  printf 'caf\xc3\xa9 \xe2\x9c\x93\nbad \xff byte\n\xf0\x9f\x98\x80 end\n' > mixed.txt
+  run --separate-stderr "$NVCAT" -c --color never --columns 60 mixed.txt
+  [ "$status" -eq 0 ]
+  [ "$output" = $'café ✓\nbad <ff> byte\n😀 end' ] || { echo "$output"; return 1; }
+  printf 'caf\xe9\nna\xefve\n' > latin.txt
+  run --separate-stderr "$NVCAT" -c --color never --columns 60 latin.txt
+  [ "$output" = $'café\nnaïve' ] || { echo "$output"; return 1; }
+  # Markdown, with such a byte in a link's URL, which reaches nvcat apart from the text, and in a table.
+  printf '# Caf\xc3\xa9 \xc3\xa9\xc3\xa9\n\n[link](http://x.com/\xe9y) \xff\n\n| \xc3\xa1 | b |\n|---|---|\n| \xfe | c |\n' > mixed.md
+  run --separate-stderr "$NVCAT" -c --columns 60 --hyperlinks always mixed.md
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ] || { echo "$stderr"; return 1; }
+  [[ $output == *Café* && $output == *'http://x.com/%E9y'* && $output == *'<ff>'* && $output == *'<fe>'* ]] || { echo "$output"; return 1; }
+}
+
 @test "a non-numeric fzf size variable is a usage error naming the variable" {
   for variable in FZF_PREVIEW_COLUMNS FZF_PREVIEW_LINES; do
     for value in abc -3 1.5 '10 x'; do

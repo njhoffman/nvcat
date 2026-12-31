@@ -747,6 +747,30 @@ local function attribute_injection_loads(primary)
   timed(vim.treesitter.query, "get")
 end
 
+-- Whether the buffer's file, which Neovim read as latin1 because not all of it is valid UTF-8, is UTF-8 but for some bytes, as
+-- a log can be. Read as latin1, every other character of it is garbled; read as UTF-8, only those bytes show, as <ff>.
+local ENCODING_SAMPLE = 10 * 1024 * 1024
+local function mostly_utf8(path)
+  if vim.bo.fileencoding ~= "latin1" then
+    return false
+  end
+  local handle = io.open(path, "rb")
+  if not handle then
+    return false
+  end
+  local text = handle:read(ENCODING_SAMPLE) or ""
+  handle:close()
+  local characters = 0
+  for _, sequence in ipairs({ "[\240-\244][\128-\191][\128-\191][\128-\191]", "[\224-\239][\128-\191][\128-\191]",
+    "[\194-\223][\128-\191]" }) do
+    local found
+    text, found = text:gsub(sequence, ".") -- Not removed, which could join the bytes around it to a character.
+    characters = characters + found
+  end
+  local _, invalid = text:gsub("[\128-\255]", "")
+  return characters > invalid
+end
+
 -- Edit path and highlight it. spec: {filetype, lang} from nvcat, or nil to use Neovim's detection with a
 -- Markdown fallback, or {accept} (--filetype auto and any) to use Neovim's detection only for a filetype in accept.
 -- syntax: "auto" (default) or "regex"; regex Markdown skips render-markdown.
@@ -759,6 +783,10 @@ local function load(path, spec, syntax, rows)
   M.document = M.one_document
   local start = hrtime()
   vim.api.nvim_cmd({ cmd = "edit", args = { path }, magic = { file = false, bar = false }, mods = { silent = true } }, {})
+  M.utf8 = mostly_utf8(path)
+  if M.utf8 then
+    vim.cmd("silent edit! ++enc=utf-8 ++bad=keep")
+  end
   start = lap("open: edit", start)
   if spec == vim.NIL then
     spec = nil
@@ -988,7 +1016,7 @@ M.EDITING_KEYS = {
 }
 
 -- What M has about the document shown; with several, each has its own.
-local DOCUMENT_FIELDS = { "filetype", "lang", "syntax", "rendered", "engine", "signature" }
+local DOCUMENT_FIELDS = { "filetype", "lang", "syntax", "rendered", "engine", "signature", "utf8" }
 
 -- Open a document of the pager in a buffer of its own: {path, name, filetype, syntax, file} from nvcat's page_nvim().
 local function open_document(document)
@@ -1360,7 +1388,11 @@ function M.follow(path)
     M.signature = current
     local view = vim.fn.winsaveview()
     vim.bo[buf].modifiable = true
-    vim.cmd("silent edit!")
+    vim.cmd(M.utf8 and "silent edit! ++enc=utf-8 ++bad=keep" or "silent edit!")
+    if not M.utf8 and mostly_utf8(path) then -- The first such byte has just been written.
+      M.utf8 = true
+      vim.cmd("silent edit! ++enc=utf-8 ++bad=keep")
+    end
     -- :edit! leaves a non-Markdown buffer on the filetype's regex syntax, which would change its colors
     if not M.rendered then
       highlight(M.filetype, M.lang, M.syntax)

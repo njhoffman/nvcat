@@ -126,6 +126,29 @@ LUA
   [ "$output" = "watchers 1, signature b.log's, shows two" ] || { echo "$output"; return 1; }
 }
 
+@test "--follow keeps a UTF-8 file's characters when a byte that is not UTF-8 is written" {
+  cd "$BATS_TEST_TMPDIR"
+  { echo 'café ✓'; } > a.log
+  cat > utf8.lua <<'LUA'
+local M = nvcat
+M.rendered, M.filetype, M.lang, M.syntax = false, "text", "text", "regex"
+vim.cmd("edit a.log")
+M.utf8 = false
+M.follow("a.log")
+for _, text in ipairs({ "bad \255 byte\n", "später\n" }) do
+  local lines = vim.api.nvim_buf_line_count(0)
+  local handle = assert(io.open("a.log", "a"))
+  handle:write(text)
+  handle:close()
+  vim.wait(5000, function() return vim.api.nvim_buf_line_count(0) > lines end, 5)
+end
+local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+io.write(lines[1], " ", lines[2] == "bad \255 byte" and "kept" or lines[2], " ", lines[3])
+LUA
+  run timeout -s KILL 30 "${NVCAT_NVIM:-nvim}" --headless --noplugin -n -i NONE -u "$ROOT/profile.lua" -c 'luafile utf8.lua' -c 'qa!'
+  [ "$output" = 'café ✓ kept später' ] || { echo "$output"; return 1; }
+}
+
 @test "--follow refuses stdin, an external pager, a viewport and a pipe in one line" {
   run --separate-stderr "$NVCAT" --follow - < "$DOCUMENT"
   [ "$status" -eq 1 ] && [ "$stderr" = 'nvcat: --follow needs a file, not stdin' ]

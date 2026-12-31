@@ -315,7 +315,7 @@ def link_target(url, schemes=None):
     scheme = URL_SCHEME.match(url)
     if not scheme or scheme[1].lower() not in schemes:
       return None
-  return NOT_URI_BYTES.sub(lambda byte: b"%%%02X" % byte[0][0], url.encode()).decode() or None
+  return NOT_URI_BYTES.sub(lambda byte: b"%%%02X" % byte[0][0], url.encode(errors="surrogateescape")).decode() or None
 
 
 class SafeStderr:
@@ -386,7 +386,8 @@ class Renderer:
     self.info = None  # Neovim's facts about the last complete document.
     self.watch = None  # A worker's client connection: its closing cancels the render.
     self.flushes = 0
-    self.unpacker = msgpack.Unpacker(raw=False, strict_map_key=False)
+    # A link's URL is the document's bytes, which need not be UTF-8; link_target() percent-encodes such a byte.
+    self.unpacker = msgpack.Unpacker(raw=False, strict_map_key=False, unicode_errors="surrogateescape")
     env = isolated_environment(temporary)
     env.update(TERM="xterm-256color", COLORTERM="truecolor")
     try:
