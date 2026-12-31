@@ -440,3 +440,9 @@ several_init() {
   NVCAT_PAGER_INIT= PAGER_STEPS='[["\u0006", null], ["\u0006", null], ["H", null], ["\u0002", null], ["\u0002", "PAGER_TOP"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always
 }
+
+@test "; opens the command line, in each of several files" {
+  several_init
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2' PAGER_STEPS='[[";", "raw::"], ["67\r", "PAGER_BOTTOM"], ["L", "file 2/2"], [";qa!\r", null]]' \
+    session steps second.toml "$DOCUMENT"
+}

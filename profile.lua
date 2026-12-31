@@ -1223,6 +1223,7 @@ function M.pager(session)
   map("f", "<C-f>")
   map("b", "<C-b>")
   map("u", "<C-u>")
+  vim.keymap.set("n", ";", ":", { buffer = true, nowait = true }) -- Not silent, which would leave the command line undrawn.
   map("<Esc>", "<Cmd>nohlsearch<Bar>lua if nvcat.ui then nvcat.ui.refresh() end<CR>")
   map("<M-w>", function()
     vim.wo.wrap = not vim.wo.wrap

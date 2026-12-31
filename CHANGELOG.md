@@ -6,6 +6,12 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-31
+
+### Added
+
+- `;` opens the command line in the nvim pager, as `:` does.
+
 ## [0.49.0] - 2026-12-31
 
 ### Added
