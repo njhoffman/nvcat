@@ -1095,8 +1095,6 @@ function M.info(limit)
   }
 end
 
--- Built-in pager: the document in this Neovim, attached to the user's terminal. session: {paths, path,
--- filetype} from nvcat's page_nvim(). Keys follow less where Neovim's own would edit the buffer.
 -- nvcat --check: compile the highlights and injections queries of each language, and write a JSON report
 -- to stdout: languages whose queries compile, those without a parser or a highlights query (shown with regex
 -- syntax), and the compile failures (M.warnings).
@@ -1147,11 +1145,19 @@ M.EDITING_KEYS = {
     "I", "A", "<Del>", "<C-a>", "<C-x>", "gJ", "g?", "g<C-a>", "g<C-x>" },
 }
 
-function M.pager(session)
-  vim.o.shortmess = vim.o.shortmess .. "IF"
-  M.following = session.follow -- Read by M.setup: --follow keeps asynchronous parsing.
-  M.setup(nil, session.paths)
-  load(session.path, session.filetype, session.syntax)
+-- What M has about the document shown; with several, each has its own.
+local DOCUMENT_FIELDS = { "filetype", "lang", "syntax", "rendered", "engine", "signature" }
+
+-- Open a document of the pager in a buffer of its own: {path, name, filetype, syntax, file} from nvcat's page_nvim().
+local function open_document(document)
+  local detected = load(document.path, document.filetype, document.syntax)
+  if detected then
+    -- --filetype auto or any leaves this one to bat, which cannot take over here: show it as Vim does.
+    M.filetype = detected ~= "" and detected or "text"
+    M.lang = vim.treesitter.language.get_lang(M.filetype) or M.filetype
+    M.rendered = false
+    highlight(M.filetype, M.lang, document.syntax)
+  end
   if M.rendered then
     -- render-markdown renders from a scheduled callback, which would run after Neovim has drawn the raw text
     -- once. Process events until its on.render fires, so the first screen is the rendered one; this runs from
@@ -1164,6 +1170,49 @@ function M.pager(session)
   end
   vim.bo.modifiable = false
   vim.bo.modified = false
+  M.signature = signature(document.path)
+  document.buf = vim.api.nvim_get_current_buf()
+end
+
+-- The current buffer's own mappings: {mode, lhs} joined -> mapping.
+local function buffer_keys()
+  local keys = {}
+  for _, mode in ipairs({ "n", "x", "o" }) do
+    for _, key in ipairs(vim.api.nvim_buf_get_keymap(0, mode)) do
+      keys[mode .. key.lhs] = { mode = mode, key = key }
+    end
+  end
+  return keys
+end
+
+-- Give the current buffer mappings that buffer_keys() returned for another.
+local function set_buffer_keys(keys)
+  for _, entry in pairs(keys) do
+    local key = entry.key
+    vim.api.nvim_buf_set_keymap(0, entry.mode, key.lhs, key.rhs or "", {
+      callback = key.callback, desc = key.desc, expr = key.expr == 1, noremap = key.noremap == 1,
+      nowait = key.nowait == 1, silent = key.silent == 1, script = key.script == 1,
+      replace_keycodes = key.expr == 1 and key.replace_keycodes == 1 or nil,
+    })
+  end
+end
+
+-- Built-in pager: the documents in this Neovim, attached to the user's terminal. session, from nvcat's page_nvim():
+-- {paths, documents, follow, view, display, edit}. Keys follow less where Neovim's own would edit the buffer.
+function M.pager(session)
+  vim.o.shortmess = vim.o.shortmess .. "IF"
+  -- The cursor stays in the middle of the screen, so that scrolling moves the text in both directions at once.
+  vim.o.scrolloff = 999
+  M.following = session.follow -- Read by M.setup: --follow keeps asynchronous parsing.
+  M.setup(nil, session.paths)
+  local view = session.view ~= vim.NIL and session.view or nil
+  local documents, index = session.documents, view and view.index or 1
+  local document = documents[index]
+  for i, saved in ipairs(view and view.views or {}) do
+    documents[i].view = saved ~= vim.NIL and saved or nil
+  end
+  open_document(document)
+  local own_keys = buffer_keys() -- An ftplugin's, which are not for the other files.
   local map = function(lhs, rhs)
     vim.keymap.set("n", lhs, rhs, { buffer = true, nowait = true, silent = true })
   end
@@ -1181,7 +1230,7 @@ function M.pager(session)
   -- The status line and scrollbar (pager_ui.lua), before pager_init so that it can change their colors.
   local display = session.display ~= vim.NIL and session.display or nil
   if display then
-    M.ui = dofile(session.paths.root .. "/pager_ui.lua").setup(display, session.path)
+    M.ui = dofile(session.paths.root .. "/pager_ui.lua").setup(display, document, index, #documents)
     map("<M-s>", M.ui.toggle_statusline)
   end
   -- Keys that would change the buffer do nothing, rather than say that it cannot be changed.
@@ -1239,50 +1288,114 @@ function M.pager(session)
       vim.api.nvim_echo({ { message, "WarningMsg" } }, true, {})
     end) })
   end
-  M.signature = signature(session.path)
-  local view = session.view
-  if view and view ~= vim.NIL then -- Back from Ctrl-e's editor: where the pager was.
+  local function restore_view(saved)
+    vim.fn.winrestview({ lnum = math.min(saved.line, vim.api.nvim_buf_line_count(0)), topline = saved.top })
+  end
+  local function save_view()
+    local saved = vim.fn.winsaveview()
+    document.view = { line = saved.lnum, top = saved.topline, tail = M.tail ~= nil }
+  end
+  if view then -- Back from Ctrl-e's editor: where the pager was.
     vim.wo.wrap = view.wrap
-    vim.fn.winrestview({ lnum = math.min(view.line, vim.api.nvim_buf_line_count(0)), topline = view.top })
+    restore_view(view)
   end
   -- Ctrl-o: quit, and nvcat prints the document as --cat does.
   map("<C-o>", "<Cmd>cquit 100<CR>")
   -- Ctrl-e: quit, and nvcat opens the file in the editor, then pages it again at this view.
   map("<C-e>", function()
-    if not session.file or not session.edit or session.edit == vim.NIL then
+    if not document.file or not session.edit or session.edit == vim.NIL then
       vim.api.nvim_echo({ { "nvcat: nothing to edit: the document came from stdin" } }, false, {})
       return
     end
-    local saved = vim.fn.winsaveview()
-    vim.fn.writefile({ vim.json.encode({
-      line = saved.lnum, top = saved.topline, wrap = vim.wo.wrap, tail = M.tail ~= nil,
-    }) }, session.edit)
+    save_view()
+    local views = {}
+    for i, other in ipairs(documents) do
+      views[i] = other.view or vim.NIL
+    end
+    vim.fn.writefile({ vim.json.encode(vim.tbl_extend("error", document.view, {
+      wrap = vim.wo.wrap, index = index, views = views,
+    })) }, session.edit)
     vim.cmd("cquit 101")
   end)
   if session.follow then
-    M.tail = M.follow(session.path)
+    M.tail = M.follow(document.path)
   end
   map("F", "G") -- less: follow again.
   -- Alt-f starts or stops following the file, as --follow does; stdin was read once, so there is nothing to follow.
   map("<M-f>", function()
     local message
-    if not session.file then
+    if not document.file then
       message = "nvcat: tail needs a file, not stdin"
     elseif M.tail then
       M.tail.stop()
       M.tail = nil
       message = "nvcat: tail off"
     else
-      M.tail = M.follow(session.path)
+      M.tail = M.follow(document.path)
       message = "nvcat: tail on"
     end
     -- A status line shows it already; and a message after the reload would wait for Enter, below a status line.
-    if session.file and M.ui and vim.o.laststatus ~= 0 then
+    if document.file and M.ui and vim.o.laststatus ~= 0 then
       M.ui.refresh()
     else
       vim.api.nvim_echo({ { message } }, false, {})
     end
   end)
+  if #documents == 1 then
+    return
+  end
+  -- Several files: L and H show the next and the previous one, round the ends. Each opens when it is first shown, and
+  -- keeps its place. Only the one shown is followed: Alt-f's following stops when it is left and goes on when it is back.
+  local keys
+  local function turn(step)
+    save_view()
+    if M.tail then
+      M.tail.stop()
+      M.tail = nil
+    end
+    for _, field in ipairs(DOCUMENT_FIELDS) do
+      document[field .. "_shown"] = M[field]
+    end
+    local wrap = vim.wo.wrap -- A window has its options per buffer.
+    index = (index - 1 + step) % #documents + 1
+    document = documents[index]
+    if document.buf and vim.api.nvim_buf_is_valid(document.buf) then
+      vim.api.nvim_set_current_buf(document.buf)
+      for _, field in ipairs(DOCUMENT_FIELDS) do
+        M[field] = document[field .. "_shown"]
+      end
+    else
+      open_document(document)
+      set_buffer_keys(keys)
+    end
+    vim.wo.wrap = wrap
+    if document.view then
+      restore_view(document.view)
+      if document.view.tail then
+        M.tail = M.follow(document.path)
+      end
+    end
+    if M.ui then
+      M.ui.show(document, index)
+    end
+    if not M.ui or vim.o.laststatus == 0 then
+      vim.api.nvim_echo({ { ("%s (%d/%d)"):format(document.name, index, #documents) } }, false, {})
+    end
+  end
+  local next_key, previous_key = function() turn(vim.v.count1) end, function() turn(-vim.v.count1) end
+  local mapped = buffer_keys()
+  for lhs, rhs in pairs({ L = next_key, H = previous_key }) do
+    if not mapped["n" .. lhs] or vim.deep_equal(mapped["n" .. lhs], own_keys["n" .. lhs]) then -- Not pager_init's own.
+      map(lhs, rhs)
+    end
+  end
+  -- The keys of the first file's buffer, pager_init's too, for the others: they are set for a buffer, and pager_init runs once.
+  keys = {}
+  for name, entry in pairs(buffer_keys()) do
+    if not vim.deep_equal(entry, own_keys[name]) then
+      keys[name] = entry
+    end
+  end
 end
 
 -- Follow mode (--follow, Alt-f): reload the file when it changes, like less +F or tail -f. While the cursor is on

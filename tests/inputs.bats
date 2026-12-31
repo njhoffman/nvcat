@@ -200,16 +200,45 @@ print([bool(nvcat_client.request_from(["--all", name])) for name in ("/dev/fd/63
   [ "$stderr" = 'nvcat: missing.md: no such file' ]
 }
 
-@test "several files are not paged, and --paging=always and --follow take one" {
+@test "several files are printed without color, with an external pager, with -c and in a pipe; --follow takes one" {
   cd "$BATS_TEST_TMPDIR"
   seq 200 | sed 's/^/key = /' >long.toml
-  run timeout 20 script -qec "'$NVCAT' --color never long.toml long.toml" /dev/null </dev/null
-  [ "$status" -eq 0 ]
-  [ "$(grep -c '^key = 200' <<<"$output")" -eq 2 ]
-  run "$NVCAT" --paging=always long.toml long.toml
-  [ "$status" -eq 2 ] && [[ $output == *'--paging=always takes one file'* ]]
+  for flags in '--color never' '--color never --pager less' '-c --color never'; do
+    run timeout 20 script -qec "'$NVCAT' $flags long.toml long.toml" /dev/null </dev/null
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^key = 200' <<<"$output")" -eq 2 ]
+  done
+  run timeout 20 script -qec "'$NVCAT' -p --pager less long.toml long.toml" /dev/null </dev/null
+  [ "$status" -eq 1 ] && [[ $output == *'only the nvim pager, in color, pages several files'* ]]
+  "$NVCAT" -p --color never long.toml long.toml >out  # Not a terminal: printed.
+  [ "$(wc -l <out)" -eq 400 ]
+  run "$NVCAT" -p --lines 5 long.toml long.toml
+  [ "$status" -eq 1 ] && [[ $output == *'remove --lines'* ]]
   run "$NVCAT" --follow long.toml long.toml
   [ "$status" -eq 2 ] && [[ $output == *'--follow takes one file'* ]]
+}
+
+@test "several files: a line with its name before each on a terminal and in fzf, none in a pipe" {
+  cd "$BATS_TEST_TMPDIR"
+  printf 'key = 1\n' >one.toml
+  printf 'key = 2\n' >$'two\e[31m.toml'
+  run timeout 20 script -qec "stty cols 40; '$NVCAT' -c --color never one.toml missing.md two*.toml" /dev/null </dev/null
+  [ "$status" -eq 1 ]
+  output=${output//$'\r'/}
+  [ "$(grep -v '^nvcat:' <<<"$output")" = "── one.toml ────────────────────────────
+key = 1
+
+── two?[31m.toml ───────────────────────
+key = 2" ] || { echo "$output"; return 1; }
+  [[ $output == *'nvcat: missing.md: no such file'* ]]
+  # They fit the screen: printed without -c too.
+  run timeout 20 script -qec "stty cols 40 rows 24; '$NVCAT' one.toml one.toml" /dev/null </dev/null
+  [ "$status" -eq 0 ] && [ "$(grep -c 'one.toml' <<<"$output")" -eq 2 ]
+  [[ $output != *$'\e[?1049h'* ]]
+  FZF_PREVIEW_COLUMNS=40 run "$NVCAT" --all --color never one.toml one.toml
+  [ "$(grep -c '^── one.toml ─' <<<"$output")" -eq 2 ]
+  run "$NVCAT" --color never one.toml one.toml
+  [ "$output" = $'key = 1\nkey = 1' ]
 }
 
 @test "several files: a closed pipe and a signal stop the rest" {

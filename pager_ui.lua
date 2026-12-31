@@ -1,27 +1,27 @@
 -- nvcat's nvim pager: its status line and scrollbar. profile.lua's M.pager loads this file for the pager only, with
--- the display settings nvcat resolved: {name, statusline, scrollbar, wrap, nerd_font}.
+-- the display settings nvcat resolved: {statusline, scrollbar, wrap, nerd_font}.
 local M = {}
 local bit = require("bit")
 
 local GLYPHS = {
-  nerd = { file = "󰈙", tail = "󰞒", wrap = "󰖶", search = "󰍉", right = "", left = "",
+  nerd = { file = "󰈙", tail = "󰞒", wrap = "󰖶", search = "󰍉", files = "󰈢", right = "", left = "",
     thin_right = "", thin_left = "" },
-  plain = { file = "", tail = "tail", wrap = "wrap", search = "", right = "", left = "", thin_right = "|", thin_left = "|" },
+  plain = { file = "", tail = "tail", wrap = "wrap", search = "", files = "file", right = "", left = "", thin_right = "|", thin_left = "|" },
 }
 local THUMB, MARK = "░", "-"
 
 -- The built-in styles, as segments: a segment whose tokens are all empty is left out. powerline draws the same
 -- segments as full, in colored blocks.
 local STYLES = {
-  default = { left = { "{icon} {file}" }, right = { "{search}", "{tail}", "{wrap}", "{line}/{lines}", "{percent}" } },
+  default = { left = { "{icon} {file}", "{files}" }, right = { "{search}", "{tail}", "{wrap}", "{line}/{lines}", "{percent}" } },
   full = {
-    left = { "{icon} {file}", "{filetype}", "{size}" },
+    left = { "{icon} {file}", "{files}", "{filetype}", "{size}" },
     right = { "{search}", "{tail}", "{wrap}", "{line}:{column}/{lines}", "{percent}" },
   },
 }
 STYLES.powerline = STYLES.full
 
-local display, path, win, glyphs
+local display, document, index, count, win, glyphs -- document: the one shown, index of count.
 local bar = {}
 local search_rows = { key = nil, rows = {} }
 
@@ -53,13 +53,16 @@ local TOKENS = {
     return glyphs.file
   end,
   file = function()
-    return escape(vim.fn.fnamemodify(display.name, ":~:."))
+    return escape(vim.fn.fnamemodify(document.name, ":~:."))
+  end,
+  files = function()
+    return count > 1 and ("%s %d/%d"):format(glyphs.files, index, count) or ""
   end,
   filetype = function()
     return escape(vim.bo.filetype)
   end,
   size = function()
-    local stat = vim.uv.fs_stat(path)
+    local stat = vim.uv.fs_stat(document.path)
     return stat and size(stat.size) or ""
   end,
   line = function()
@@ -105,7 +108,7 @@ local TOKENS = {
 }
 
 -- Each token's highlight group, NvcatStatus<Name>: its color over the status line. line, lines and column share one.
-local GROUPS = { icon = "Icon", file = "File", filetype = "Filetype", size = "Size", line = "Position", lines = "Position",
+local GROUPS = { icon = "Icon", file = "File", files = "Files", filetype = "Filetype", size = "Size", line = "Position", lines = "Position",
   column = "Position", percent = "Percent", search = "Search", tail = "Tail", wrap = "Wrap" }
 
 -- The group that draws a token over a base group: the token's colors on the base's background.
@@ -230,6 +233,7 @@ function M.colors()
   local tokens = {
     Icon = { icon_group, "Directory" },
     File = { "Directory", "Function" },
+    Files = { "Special", "Constant" },
     Filetype = { "Type" },
     Size = { "Comment" },
     Position = { "Constant", "Number" },
@@ -404,8 +408,15 @@ function M.refresh()
   end
 end
 
-function M.setup(settings, file)
-  display, path, win = settings, file, vim.api.nvim_get_current_win()
+-- Another of the documents is shown.
+function M.show(shown, position)
+  document, index = shown, position
+  M.colors() -- The icon's color is the filetype's.
+  M.refresh()
+end
+
+function M.setup(settings, shown, position, total)
+  display, document, index, count, win = settings, shown, position, total, vim.api.nvim_get_current_win()
   glyphs = GLYPHS[display.nerd_font and "nerd" or "plain"]
   vim.wo.wrap = display.wrap
   M.colors()

@@ -177,10 +177,12 @@ Reviewed: 2026-12-31
 - [x] **The generated router has unreachable patterns.** (p3) [chore] (done 2026-11-05 23:39) `shellcheck` gives 32 warnings on `nvcat-dispatch`,
   among them `*/*_log` after `*_log` (line 66), which can never match. `gen-dispatch` could drop globs a previous pattern
   of the same `case` covers, for a shorter script and a clean lint.
-- [ ] **`cat conf.d/*.conf` shows several files with bat.** (p2) [feature] (added 2026-12-31) `~/.shell/scripts/bat-dynamic` tries
+- [x] **`cat` shows several files with bat.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 01:19) Done in 0.49.0 and
+  ~/.shell 0.279.0. For `cat conf.d/*.conf`, `~/.shell/scripts/bat-dynamic` tries
   nvcat for exactly one file; several go to bat, which has no colors for most `.conf` files. nvcat prints several files
-  unpaged, with nothing between them to say which is which, and refuses `-p` and `--follow` with more than one. Needs a
-  decision: headers between files, and one pager over all of them or one per file. bat-dynamic then passes several on.
+  unpaged, with nothing between them to say which is which, and refuses `-p` and `--follow` with more than one. Decided:
+  one nvim pager with a buffer per file (`L` next, `H` previous, the count in the status line); `-c` prints them with a
+  heading each. bat-dynamic then passes several on.
 - [ ] **gen-dispatch writes its outputs in place.** (p3) [bug] (added 2026-12-31) `gen-dispatch` rewrites `nvcat-dispatch` and
   `filetypes.bat.json` with `write_text`, so a preview, or a second test run in the same checkout (setup_suite regenerates
   both), can read a truncated file. Write a temporary file beside each and `os.replace` it.

@@ -996,17 +996,21 @@ PAGER_PRINT, PAGER_EDIT = 100, 101
 REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the view Ctrl-e leaves.
 
 
-def page_nvim(executable, paths, temporary, path, filetype, syntax, follow=False, file=True, view=None, display=None):
-  """Open the document in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
-  file: whether path is the user's file, which Alt-f can follow, and not stdin's copy. view: where to open
-  ({line, top, wrap, tail}), as Ctrl-e left it. When the pager exits for Ctrl-e, its view goes to REPORT.
-  display: {name, statusline, scrollbar, wrap, nerd_font} for pager_ui.lua."""
+def pager_document(name, path, filetype, syntax, file=True):
+  """A document for page_nvim(). name: what the status line shows; file: whether path is the user's file, which Alt-f can
+  follow and Ctrl-e edit, and not a copy of stdin."""
+  return {"name": str(name), "path": str(path), "filetype": filetype, "syntax": syntax, "file": file}
+
+
+def page_nvim(executable, paths, temporary, documents, follow=False, view=None, display=None):
+  """Open the documents (pager_document()) in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
+  view: where to open ({line, top, wrap, tail, index, views}), as Ctrl-e left it. When the pager exits for Ctrl-e, its
+  view goes to REPORT. display: {statusline, scrollbar, wrap, nerd_font} for pager_ui.lua."""
   require_nvim_version(executable)
   env = isolated_environment(temporary)
   view_file = Path(temporary) / "view.json"
-  env["NVCAT_SESSION"] = json.dumps({"paths": paths, "path": str(path), "filetype": filetype,
-                                     "syntax": syntax, "follow": follow, "file": file, "view": view, "display": display,
-                                     "edit": str(view_file) if file and REPORT is not None else None})
+  env["NVCAT_SESSION"] = json.dumps({"paths": paths, "documents": documents, "follow": follow, "view": view, "display": display,
+                                     "edit": str(view_file) if REPORT is not None else None})
   command = nvim_command(executable, "-c", "lua nvcat.pager(vim.json.decode(vim.env.NVCAT_SESSION))")
   # Keys come from the terminal even when the document came from stdin.
   keyboard = None if sys.stdin.isatty() else open("/dev/tty", "rb")
@@ -1104,10 +1108,9 @@ def main():
   args.fzf_columns = environment_number(parser, "FZF_PREVIEW_COLUMNS")
   args.fzf_lines = environment_number(parser, "FZF_PREVIEW_LINES")
   if len(args.files) > 1 and not args.check:
-    if args.paging == "always" or args.follow:
-      parser.error(f"{'--follow' if args.follow else '--paging=always'} takes one file")
-    args.paging = "never"
-    status = each_file(args)
+    if args.follow:
+      parser.error("--follow takes one file")
+    status = several(args)
     if status is not None:
       return status
     timings = Timings()  # A child, with one file.
@@ -1119,19 +1122,117 @@ def main():
       emit_timings(args.timings, timings)
 
 
-def each_file(args):
-  """Render each of several files in a process of its own, as a process confines its writes to one run's directory for good.
-  Returns the exit status; in a child, None, with its file in args.files."""
+def several(args):
+  """Page several files in one nvim pager, or print them one after another. Returns the exit status; in a child that is
+  to print one of them, None, with its file in args.files."""
+  settings = load_settings(args)
+  pager = resolve_pager(args.pager or settings["pager"])
+  color = use_color(args.color or settings["color"])
+  complete = args.all or (args.lines is None and not args.fzf_lines and args.start_line == 1)
+  if args.paging == "always" and (args.lines is not None or args.start_line != 1):
+    raise PreviewError(PAGING_VIEWPORT)
+  paced = pace_rate(args, settings["pace"])
+  terminal = sys.stdout.isatty()
+  if args.paging == "always" and terminal and (pager != "nvim" or not color):
+    raise PreviewError("only the nvim pager, in color, pages several files")
+  paging, args.paging = args.paging, "never"  # What prints them prints.
+  width = args.columns or args.fzf_columns or shutil.get_terminal_size().columns
+  # On a terminal and in an fzf preview, a line with its name goes before each; a pipe or a file gets the text alone.
+  heading = (width, color) if terminal or args.fzf_columns or args.fzf_lines else None
+  documents = [(name_of(file), file, args.filetype) for file in args.files]
+  if not (terminal and pager == "nvim" and color and not paced and wants_pager(paging, complete)):
+    return each_file(args, documents, heading)
+  with run_directory() as shared:
+    documents, opened, status = [], [], 0
+    for number, file in enumerate(args.files):
+      try:
+        stdin = str(file) == "-" or is_pipe(file)
+        path = copy_input(file, Path(shared) / f"stdin-{number}") if stdin else input_path(file)
+      except PreviewError as error:  # As cat does: go on, and fail in the end.
+        print(f"nvcat: {error}", file=sys.stderr)
+        status = 1
+        continue
+      name = args.filetype
+      if stdin and name in (None, filetypes.AUTO, filetypes.ANY):
+        name = filetypes.modeline_filetype(path) or "markdown"
+      documents.append((name_of(file), path if stdin else file, name))
+      filetype = resolve_filetype(name, None if stdin else file)
+      opened.append(pager_document(name_of(file), path, filetype, engine(args.syntax, filetype, path), not stdin))
+    if not opened:
+      return status
+    size = shutil.get_terminal_size()
+    if paging == "always" or rows_over([document["path"] for document in opened], size.columns, size.lines):
+      code = edit_loop(args, settings, [document["name"] for document in opened])
+      if code is None:
+        with run_directory() as temporary:
+          restrict_writes(temporary)
+          return page_nvim(settings["nvim"], find_paths(settings), temporary, opened, view=getattr(args, "view", None),
+                           display=pager_display(args, settings))
+      if code != PAGER_PRINT:
+        return code or status
+      args.view, args.paging, args.follow = None, "never", False  # Ctrl-e left where it was, for the next pager.
+    code = each_file(args, documents, heading)  # They fit the screen, or Ctrl-o: print them, as --cat does.
+    return None if code is None else code or status
+
+
+def name_of(file):
+  return "stdin" if file is None or str(file) == "-" or is_pipe(file) else str(file)
+
+
+def copy_input(file, path):
+  """stdin or a pipe, copied to path."""
+  with open(path, "wb") as copy, open(file, "rb") if is_pipe(file) else contextlib.nullcontext(sys.stdin.buffer) as source:
+    shutil.copyfileobj(source, copy)
+  return path
+
+
+def engine(syntax, filetype, path):
+  """The --syntax engine for a file: "regex" also for one with a syn=-only modeline naming the filetype shown, as Vim
+  itself shows that file."""
+  if (syntax == "auto" and filetype and "accept" not in filetype
+      and filetypes.regex_modeline(path, filetype["filetype"])):
+    return "regex"
+  return syntax
+
+
+def rows_over(paths, columns, limit):
+  """Whether the files, printed with a heading each, take more than limit rows, by their lines' lengths."""
+  rows = -1  # No blank line before the first heading.
+  for path in paths:
+    rows += 2
+    with open(path, "rb") as handle:
+      for line in handle:
+        rows += max(1, -(-len(line.rstrip(b"\r\n").decode(errors="replace")) // columns))
+        if rows > limit:
+          return True
+  return rows > limit
+
+
+def heading_line(name, width, color):
+  """The line before one of several printed files: its name in a rule across the width."""
+  name = "".join(char if char.isprintable() else "?" for char in name)  # No escape sequences, or undecodable bytes.
+  rule = "─" * max(2, width - len(name) - 4)
+  return f"\x1b[2m──\x1b[0m \x1b[1m{name}\x1b[0m \x1b[2m{rule}\x1b[0m\n" if color else f"── {name} {rule}\n"
+
+
+def each_file(args, documents, heading=None):
+  """Render each of several documents, (name, file, filetype), in a process of its own, as a process confines its writes to
+  one run's directory for good. heading: the (width, color) of a line with the name before each, or None. Returns the
+  exit status; in a child, None, with its file in args.files."""
   global STARTED
-  files, status, child = args.files, 0, None
+  status, child, printed = 0, None, False
   try:
-    for file in files:
+    for name, file, filetype in documents:
       if output_closed():
         break
+      if heading and readable(file):
+        sys.stdout.write(("\n" if printed else "") + heading_line(name, *heading))
+        sys.stdout.flush()
+        printed = True
       child = os.fork()
       if child == 0:
         STARTED = time.monotonic_ns()
-        args.files = [file]
+        args.files, args.filetype = [file], filetype
         return None
       code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
       child = None
@@ -1148,14 +1249,19 @@ def each_file(args):
   return status
 
 
+def readable(file):
+  try:
+    return str(file) == "-" or is_pipe(file) or bool(input_path(file))
+  except PreviewError:
+    return False  # The process that is to render it says why.
+
+
 def pager_display(args, settings):
   """What the nvim pager shows besides the document: the command line's choices, then the config's."""
   statusline = args.statusline or settings["statusline"] or "default"
   if problem := config.statusline_problem(statusline):
     raise PreviewError(problem)
-  pipe = is_pipe(args.file)
   return {
-    "name": "stdin" if pipe or args.file is None or str(args.file) == "-" else str(args.file),
     "statusline": statusline,
     "scrollbar": args.scrollbar if args.scrollbar is not None else bool(settings["scrollbar"]),
     "wrap": settings["wrap"] is not False,
@@ -1163,9 +1269,9 @@ def pager_display(args, settings):
   }
 
 
-def edit_loop(args, settings, path):
-  """Page path in a child process; when its pager exits for Ctrl-e, open the file in the editor at the pager's line,
-  then page it again where it was. The editor must be able to save, and a process gives up writing outside its
+def edit_loop(args, settings, paths):
+  """Page the files in a child process; when its pager exits for Ctrl-e, open the file shown in the editor at the pager's
+  line, then page them again where they were. The editor must be able to save, and a process gives up writing outside its
   run's directory for good (restrict_writes), so this one stays outside. Returns the exit status; in a child, None."""
   global REPORT
   editor = shlex.split(settings["editor"] or "") or [settings["nvim"]]
@@ -1191,7 +1297,7 @@ def edit_loop(args, settings, path):
       args.timings = None  # The child reported them.
       return code
     view = json.loads(view)
-    run_editor([*editor, f"+{view['line']}", "--", str(path)])
+    run_editor([*editor, f"+{view['line']}", "--", str(paths[view["index"] - 1])])
     args.view, args.paging, args.follow = view, "always", view["tail"]
 
 
@@ -1249,17 +1355,25 @@ def emit_timings(form, timings):
   sys.stderr.flush()
 
 
-def run(args, timings):
-  start = time.monotonic_ns()
-  if args.check:
-    return check(installed=args.all)
+PAGING_VIEWPORT = "--paging=always pages the complete document; remove --lines and --start-line"
+
+
+def load_settings(args):
   try:
     settings = config.load()[0]
   except config.ConfigError as error:
     raise PreviewError(str(error)) from error
-  start = timings.since("config", start)
   if args.nvim:
     settings["nvim"] = args.nvim
+  return settings
+
+
+def run(args, timings):
+  start = time.monotonic_ns()
+  if args.check:
+    return check(installed=args.all)
+  settings = load_settings(args)
+  start = timings.since("config", start)
   pager = resolve_pager(args.pager or settings["pager"])
   # What the terminal or fzf gives is fitted to the limits; only a size asked for is refused.
   terminal = shutil.get_terminal_size()
@@ -1277,7 +1391,7 @@ def run(args, timings):
     timings.facts["pace"] = args.pace_rate
   if args.paging == "always":
     if args.lines is not None or args.start_line != 1:
-      raise PreviewError("--paging=always pages the complete document; remove --lines and --start-line")
+      raise PreviewError(PAGING_VIEWPORT)
     all_rows = True
   args.use_color = use_color(args.color or settings["color"])
   links = args.use_color and hyperlinks(args.hyperlinks or settings["hyperlinks"], pager, args.paging, all_rows)
@@ -1293,7 +1407,7 @@ def run(args, timings):
   # The nvim pager's Ctrl-e edits a file: this process stays able to start the editor, and a child pages.
   if (pager == "nvim" and not stdin and sys.stdout.isatty() and REPORT is None
       and (args.follow or wants_pager(args.paging, all_rows))):
-    status = edit_loop(args, settings, args.file)
+    status = edit_loop(args, settings, [args.file])
     if status is not None:
       return status
   view = getattr(args, "view", None)
@@ -1310,10 +1424,9 @@ def run(args, timings):
     filetype = resolve_filetype(args.filetype or (filetypes.modeline_filetype(path) if stdin else None),
                                 None if stdin else args.file)
     auto = filetype is not None and "accept" in filetype
-    # A syn=-only modeline naming the filetype shown: Vim's regex syntax, as Vim itself shows that file.
-    if (args.syntax == "auto" and filetype and not auto
-        and filetypes.regex_modeline(path if stdin else args.file, filetype["filetype"])):
-      args.syntax = "regex"
+    args.syntax = engine(args.syntax, filetype, path if stdin else args.file)
+    # The pager shows whatever Neovim detects: there is no bat to hand it to once it runs, and the probe has accepted it.
+    document = pager_document(name_of(args.file), path, None if auto else filetype, args.syntax, not stdin)
     timings.since("input and filetype", start)
     viewport = None if all_rows else height
     if args.follow:
@@ -1329,9 +1442,7 @@ def run(args, timings):
       # The pager has no grid or row limits, and a followed log may grow past MAX_BYTES.
       restrict_writes(temporary)
       timings.facts["pager"] = "nvim (not timed)"
-      # A followed file is shown whatever Neovim detects: there is no bat to hand it to once the pager runs.
-      status = page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
-                         follow=True, view=view, display=display)
+      status = page_nvim(settings["nvim"], paths, temporary, [document], follow=True, view=view, display=display)
       if status != PAGER_PRINT:
         return status
       args.follow, args.paging = False, "never"  # Ctrl-o: print the document, as --cat does.
@@ -1370,9 +1481,7 @@ def run(args, timings):
           sys.stdout.buffer.flush()
           return 0
       timings.facts["pager"] = "nvim (not timed)"
-      # The probe accepted Neovim's filetype, and the pager's own detection reaches the same one.
-      status = page_nvim(settings["nvim"], paths, temporary, path, None if auto else filetype, args.syntax,
-                         file=not stdin, view=view, display=display)
+      status = page_nvim(settings["nvim"], paths, temporary, [document], view=view, display=display)
       if status != PAGER_PRINT:
         return status
       args.paging = "never"  # Ctrl-o: print the document, as --cat does.

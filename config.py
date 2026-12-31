@@ -82,7 +82,7 @@ def defaults():
 DEFAULT_LINK_SCHEMES = ["http", "https", "mailto"]
 # The nvim pager's status line: its styles, and the tokens of a format of one's own (as pager_ui.lua fills them).
 STATUSLINE_STYLES = ["default", "full", "powerline", "none"]
-STATUSLINE_TOKENS = ["icon", "file", "filetype", "size", "line", "lines", "column", "percent", "search", "tail", "wrap",
+STATUSLINE_TOKENS = ["icon", "file", "files", "filetype", "size", "line", "lines", "column", "percent", "search", "tail", "wrap",
                      "="]
 BOOLEANS = {"true": True, "on": True, "yes": True, "1": True, "false": False, "off": False, "no": False, "0": False}
 

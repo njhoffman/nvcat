@@ -390,3 +390,53 @@ LUA
   [[ $output != *INIT_RAN* ]]
 }
 
+# Three documents of different filetypes, the first taller than the screen.
+several_init() {
+  state_init
+  cd "$BATS_TEST_TMPDIR"
+  printf 'SECOND_FILE = 1\n' > second.toml
+  printf '# THIRD_FILE\n' > third.md
+}
+
+@test "several files: L and H show the next and previous, round the ends, with a count; each keeps its place" {
+  several_init
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/3' PAGER_ABSENT='# THIRD_FILE' PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["L", "SECOND_FILE"],
+    ["K", "lines=1 "], ["L", "THIRD_FILE"], ["L", "PAGER_BOTTOM"], ["K", "lines=67"], ["H", "file 3/3"], ["2H", "file 1/3"],
+    ["2L", "file 3/3"], ["\u001bw", null], ["H", "file 2/3"], ["K", "wrap=false"], ["q", null]]' \
+    session steps third.md "$DOCUMENT" second.toml  # The session puts its FILE last.
+}
+
+@test "several files: pager_init's keys work in each, and its own L wins" {
+  several_init
+  sed 's/"K"/"L"/; s/STATE/OWN_L/; s/^return.*//; s/^end }$//' state.lua > own.lua
+  sed -i "s|^end }\$|dofile('$PWD/own.lua') end }|" state.lua
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/3' PAGER_STEPS='[["L", "OWN_L"], ["H", "file 3/3"], ["K", "STATE"], ["L", "OWN_L"], ["q", null]]' \
+    session steps second.toml "$DOCUMENT" third.md
+}
+
+@test "several files: Ctrl-e edits the one shown and comes back to it; Ctrl-o then prints them all" {
+  several_init
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$EDITOR_ARGS"\n' > editor
+  chmod +x editor
+  export EDITOR_ARGS=$BATS_TEST_TMPDIR/args NVCAT_EDITOR=$BATS_TEST_TMPDIR/editor
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/3' PAGER_AFTER=SECOND_FILE PAGER_STEPS='[["L", "file 2/3"], ["\u0005", "file 2/3"],
+    ["\u000f", null]]' session steps third.md "$DOCUMENT" second.toml
+  [ "$(cat args)" = '+1 -- second.toml' ]
+}
+
+@test "several files: one that cannot be read is named and skipped, and the exit status is 1; q ends it" {
+  several_init
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2' PAGER_STATUS=1 PAGER_STEPS='[["L", "file 2/2"], ["q", null]]' \
+    session steps second.toml "$DOCUMENT" missing.md
+}
+
+@test "several files: Alt-f follows the one shown, and again when it is back" {
+  several_init
+  NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2' PAGER_STEPS='[["\u001bf", "tail"], ["L", "file 2/2"], ["H", "tail"], ["q", null]]' \
+    session steps second.toml "$DOCUMENT"
+}
+
+@test "the cursor stays in the middle, so Ctrl-b pages back after H and Ctrl-f" {
+  NVCAT_PAGER_INIT= PAGER_STEPS='[["\u0006", null], ["\u0006", null], ["H", null], ["\u0002", null], ["\u0002", "PAGER_TOP"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+}

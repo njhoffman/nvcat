@@ -118,9 +118,11 @@ fallback. A symbolic link is matched by
 its own name first and by its target's name when its own matches nothing. stdin is Markdown unless
 `--filetype` or a modeline in its first or last line says otherwise.
 
-Several files are printed one after another, each as nvcat prints it alone, without paging and with the options applying to
-every one. One that cannot be read does not stop the rest, and nvcat then exits 1. `--paging=always` and `--follow` take
-one file.
+Several files open in one [pager](#paging) when they are taller than the screen together (`-p`: always), one at a time:
+`L` shows the next and `H` the previous. With `-c`, or when they fit, they are printed one after another, each as nvcat
+prints it alone; on a terminal and in an fzf preview a line with its name goes before each, and a pipe gets the text
+alone. The options apply to every file. One that cannot be read does not stop the rest, and nvcat then exits 1.
+`--follow` takes one file (`Alt-f` follows the one shown).
 
 ### Help, man pages and shell completion
 
@@ -153,8 +155,9 @@ Commands:
               filetype
 
 Arguments:
-  FILE  A file or a pipe such as <(command); several print one after another,
-        unpaged
+  FILE  A file or a pipe such as <(command). Several open in one nvim pager,
+        where L and H show the next and previous file; with -c they print one
+        after another, each under its name
   -     stdin, which is also read without a FILE when it is not a terminal
 
 Switches:
@@ -186,7 +189,7 @@ Switches:
                                terminal and one file
   --statusline=STYLE           The nvim pager's status line: a style, or a
                                format such as '{file}{=}{line}/{lines}
-                               {percent}' with the tokens {icon} {file}
+                               {percent}' with the tokens {icon} {file} {files}
                                {filetype} {size} {line} {lines} {column}
                                {percent} {search} {tail} {wrap} {=}. Alone:
                                default. Alt-s hides it (default, full,
@@ -258,14 +261,14 @@ Examples:
   nvcat README.md
       Render a Markdown file with your theme, paged when it is taller than the
       terminal
+  nvcat -c conf.d/*.conf
+      Print several files, each under its name; without -c, page them
   nvcat -c --filetype=diff <(git diff)
       Render a command's output as a diff, without paging
   nvcat --columns=80 --lines=24 --start-line=40 README.md
       One 80x24 screen from source line 40, as a preview
   nvcat --check
       Show the resolved settings, the dependencies, and what is missing
-  nvcat help never
-      What never means for each switch that takes it: a help topic
 
 Run nvcat COMMAND --help for details.
 ```
@@ -389,17 +392,26 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   and a file (not stdin), cannot be combined with `--paging=never`, `--lines` or `--start-line`, and is not
   subject to the 10 MiB input limit.
 
-  A status line at the bottom shows the file, the search count, whether tail and wrapping are on, the line and the
+  Several files are buffers of one pager: `L` shows the next and `H` the previous (with a count, that many on), round the
+  ends, unless `pager_init` maps those keys itself. A file opens when it is first shown and keeps its place; the status
+  line shows which of how many it is (`󰈢 2/9`). `Ctrl-e` edits the one shown, `Ctrl-o` prints them all, and `Alt-f` follows
+  the one shown while it is shown. An external pager takes one file only, so with `--pager less` or without color several
+  files are printed, and `--paging=always` is an error.
+
+  The cursor stays in the middle of the screen (`scrolloff` is 999), so paging back works from anywhere; `pager_init` can
+  set another value.
+
+  A status line at the bottom shows the file, which of several files it is, the search count, whether tail and wrapping are on, the line and the
   position in the file; `Alt-s` hides and shows it. `--statusline` (or the `statusline` config key) picks it:
   `default`; `full`, which adds the filetype, size and column; `powerline`, the same in colored blocks with powerline
-  separators; `none`; or a format of your own, whose tokens are `{icon}`, `{file}`, `{filetype}`, `{size}`, `{line}`,
+  separators; `none`; or a format of your own, whose tokens are `{icon}`, `{file}`, `{files}`, `{filetype}`, `{size}`, `{line}`,
   `{lines}`, `{column}`, `{percent}`, `{search}`, `{tail}`, `{wrap}` and `{=}` (the rest goes to the right), as in
   `--statusline='{file}{=}{line}/{lines} {percent}'`. `--scrollbar` (or `scrollbar = true`) adds a scrollbar at the
   right edge, with a mark on each row that has a search match. Icons and separators are Nerd Font glyphs; set
   `nerd_font = false` for a terminal without one. The highlight groups `NvcatStatusLine`, `NvcatPowerA`, `NvcatPowerB`,
   `NvcatPowerC`, `NvcatScrollbar` (by default your theme's `SatelliteBar`, if it has one), `NvcatScrollbarSearch` and
   `NvcatYank` (the color a yank pulses in, by default `VisualAlt` or `IncSearch`) can be set from `pager_init`. Each
-  token is drawn in a color of its own, from `NvcatStatusIcon`, `NvcatStatusFile`, `NvcatStatusFiletype`,
+  token is drawn in a color of its own, from `NvcatStatusIcon`, `NvcatStatusFile`, `NvcatStatusFiles`, `NvcatStatusFiletype`,
   `NvcatStatusSize`, `NvcatStatusPosition` (line, lines and column), `NvcatStatusPercent`, `NvcatStatusSearch`,
   `NvcatStatusTail` and `NvcatStatusWrap`. By default these take their colors from your theme (`Directory`,
   `Type`, `Comment`, `Constant`, `MoreMsg`, `IncSearch`, `WarningMsg` and `DiagnosticOk`), over the status line's

@@ -6,6 +6,25 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-31
+
+### Added
+
+- Several files open in one nvim pager (`nvcat conf.d/*.conf`) when they are taller than the screen together, or with
+  `-p`: `L` shows the next file and `H` the previous one, each with its own filetype and place. The status line shows
+  which of how many it is, also as the token `{files}` (color: `NvcatStatusFiles`).
+- Several files that are printed (`-c`, or when they fit the screen) each have a line with their name before them, on a
+  terminal and in an fzf preview. A pipe gets the text alone, as before.
+
+### Changed
+
+- The nvim pager keeps the cursor in the middle of the screen (`scrolloff` 999, was 0).
+
+### Fixed
+
+- `Ctrl-b` in the nvim pager with a smooth-scrolling `pager_init` such as vim-smoothie did nothing with the cursor on the
+  screen's top line.
+
 ## [0.48.0] - 2026-12-31
 
 ### Added
