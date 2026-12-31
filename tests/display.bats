@@ -147,6 +147,7 @@ PY
 }
 
 @test "NVIM_APPNAME's plugins and parsers come before nvim's, which fill the gaps" {
+  unset NVCAT_RENDER_MARKDOWN NVCAT_ICONS NVCAT_PARSER_DIR  # tests/nvim-versions can be run with these set.
   export XDG_DATA_HOME=$PWD/data
   mkdir -p data/lazyvim/lazy/render-markdown.nvim data/nvim/lazy/render-markdown.nvim data/nvim/lazy/mini.icons data/lazyvim/site/parser
   run python3 - "$ROOT" <<'PY'

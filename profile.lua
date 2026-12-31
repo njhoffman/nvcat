@@ -856,7 +856,45 @@ local function load(path, spec, syntax, rows)
   else
     highlight(M.filetype, M.lang, syntax, rows)
   end
+  M.painted = spec.ansi and M.paint(spec.ansi, 0) or nil
 end
+
+-- Show the colors that ansi.py found in the input, from the file of its marks. from: where in the file to go on, 0 at first. Returns
+-- where the next call goes on.
+local ansi_space = vim.api.nvim_create_namespace("nvcat_ansi")
+function M.paint(file, from)
+  local handle = assert(io.open(file, "rb"))
+  handle:seek("set", from)
+  local text = handle:read("*a")
+  handle:close()
+  text = text:match("^.*\n") or "" -- The process that adds to it may be in the middle of a line.
+  local buf = vim.api.nvim_get_current_buf()
+  local function color(value)
+    if value and value < 0 then -- One of the first 16: the theme's, as in Neovim's own terminal.
+      local number = -1 - value
+      return vim.g["terminal_color_" .. number] or M.palette[number + 1]
+    end
+    return value and ("#%06x"):format(value)
+  end
+  for line in text:gmatch("[^\n]+") do
+    local mark = vim.json.decode(line)
+    if #mark == 2 then
+      local attributes = mark[2]
+      attributes.fg, attributes.bg, attributes.sp = color(attributes.fg), color(attributes.bg), color(attributes.sp)
+      vim.api.nvim_set_hl(0, "NvcatAnsi" .. mark[1], attributes)
+    else
+      local row, first, last, number = unpack(mark)
+      vim.api.nvim_buf_set_extmark(buf, ansi_space, row, first, {
+        end_row = last < 0 and row + 1 or row, end_col = last < 0 and 0 or last, hl_eol = last < 0, hl_group = "NvcatAnsi" .. number,
+        strict = false,
+      })
+    end
+  end
+  return from + #text
+end
+-- xterm's, for a theme without terminal_color_0 to terminal_color_15.
+M.palette = { "#000000", "#cd0000", "#00cd00", "#cdcd00", "#0000ee", "#cd00cd", "#00cdcd", "#e5e5e5", "#7f7f7f", "#ff0000", "#00ff00",
+  "#ffff00", "#5c5cff", "#ff00ff", "#00ffff", "#ffffff" }
 
 -- A worker's clean slate between documents: nothing of the last one stays.
 function M.reset()
@@ -1061,6 +1099,51 @@ M.EDITING_KEYS = {
   visual = { "c", "C", "d", "D", "x", "X", "s", "S", "r", "R", "p", "P", "J", "u", "U", "~", "<", ">", "=", "!",
     "I", "A", "<Del>", "<C-a>", "<C-x>", "gJ", "g?", "g<C-a>", "g<C-x>" },
 }
+
+-- Add to the document what nvcat goes on writing to its file: input from a pipe whose writer is not done. ansi: the file of its marks,
+-- of which nvcat writes those of a line before the line. As when following, the view stays at the end while the cursor is there.
+function M.stream(path, ansi)
+  local buf = vim.api.nvim_get_current_buf()
+  local position = vim.fn.wordcount().bytes
+  local handle = assert(io.open(path, "rb"))
+  position = handle:seek("end") < position and 0 or position
+  handle:seek("set", position)
+  local timer = vim.uv.new_timer()
+  timer:start(50, 100, vim.schedule_wrap(function()
+    if vim.api.nvim_get_current_buf() ~= buf then
+      return -- The list of keys is open.
+    end
+    handle:seek("set", position)
+    local text = (handle:read("*a") or ""):match("^.*\n") -- nvcat ends the last line when the writer has not.
+    if not text then
+      return
+    end
+    position = position + #text
+    local last = vim.api.nvim_buf_line_count(buf)
+    local at_end = last > 1 and vim.api.nvim_win_get_cursor(0)[1] == last
+    local lines = vim.split(text, "\n", { plain = true })
+    lines[#lines] = nil
+    for i, line in ipairs(lines) do
+      lines[i] = line:gsub("%z", "\n") -- As Neovim keeps a NUL in a line.
+    end
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, last, last, false, lines)
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].modified = false
+    if ansi then
+      M.painted = M.paint(ansi, M.painted)
+    end
+    if M.rendered then
+      require("render-markdown.api").render({ buf = buf, win = vim.api.nvim_get_current_win(), event = "Pager" })
+    end
+    if at_end then
+      vim.cmd("normal! G")
+    end
+    if M.ui then
+      M.ui.refresh()
+    end
+  end))
+end
 
 -- What M has about the document shown; with several, each has its own.
 local DOCUMENT_FIELDS = { "filetype", "lang", "syntax", "rendered", "engine", "signature", "utf8" }
@@ -1338,6 +1421,9 @@ function M.pager(session)
   end, "Edit the file, then come back")
   if session.follow then
     M.tail = M.follow(document.path)
+  end
+  if session.streamed then
+    M.stream(document.path, document.filetype ~= vim.NIL and document.filetype.ansi or nil)
   end
   map("F", "G", "To the end; follow again") -- less: follow again.
   -- Alt-f starts or stops following the file, as --follow does; stdin was read once, so there is nothing to follow.

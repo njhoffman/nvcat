@@ -245,6 +245,12 @@ Switches:
   --filetypes                  List the filetypes nvcat handles, then exit:
                                filetype, table, globs and the globs Neovim may
                                detect as it, tab-separated
+  --ansi                       Show the ANSI colors that the input has, and
+                               man's bold and underline, instead of a
+                               filetype's; every other escape sequence is
+                               dropped. Input from a pipe that has colors gets
+                               this by itself, unless --filetype names what it
+                               is
   --timings                    After rendering, print the time of each phase and
                                the peak memory to stderr
   --timings-json               As --timings, as one JSON object
@@ -405,6 +411,14 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   also starts it in a pager opened without `--follow` (not for stdin). It needs the `nvim` pager, a terminal
   and a file (not stdin), cannot be combined with `--paging=never`, `--lines` or `--start-line`, and is not
   subject to the 10 MiB input limit.
+
+  **Piped input** opens the pager with its first screenful and goes on arriving there, so `make 2>&1 | nvcat` shows the output as it is
+  written. After `G` the view stays at the end. `q` ends the writer, and `Ctrl-o` prints what has come. Input that ends within 0.15 s
+  of the first screenful is handled whole, as a file is. The pager takes up to 100 MiB of it.
+
+  **Colored input** from a pipe keeps its ANSI colors, unless `--filetype` names what it is, so nvcat can be `GIT_PAGER` (also with
+  delta), `PAGER` or `MANPAGER`. Colors 0 to 15 are the theme's `terminal_color_N`. Every other escape sequence is dropped. A file's
+  escape sequences are shown as text, except with `--ansi`.
 
   Several files are buffers of one pager: `L` shows the next and `H` the previous (with a count, that many on), round the
   ends, unless `pager_init` maps those keys itself. A file opens when it is first shown and keeps its place; the status

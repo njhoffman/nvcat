@@ -149,6 +149,9 @@ NVCAT_SWITCHES = [
          default="auto", initial="auto"),
   Switch(["--filetypes"], "List the filetypes nvcat handles, then exit: filetype, table, globs and the globs "
          "Neovim may detect as it, tab-separated", action="store_true"),
+  Switch(["--ansi"], "Show the ANSI colors that the input has, and man's bold and underline, instead of a filetype's; every other escape "
+         "sequence is dropped. Input from a pipe that has colors gets this by itself, unless --filetype names what it is",
+         action="store_true"),
   Switch(["--timings"], "After rendering, print the time of each phase and the peak memory to stderr",
          group="report", dest="timings", action="store_const", const="table"),
   Switch(["--timings-json"], "As --timings, as one JSON object", group="report", dest="timings",

@@ -278,7 +278,7 @@ key = 2" ] || { echo "$output"; return 1; }
   [ "$lines" -lt 60 ]
 }
 
-@test "a signal right after nvcat starts a process for a file or a pager stops that process too" {
+@test "a signal right after nvcat starts a process for a file, a pager or piped input stops that process too" {
   run timeout 30 python3 - "$ROOT" <<'PY'
 import os, signal, sys, time, types
 sys.path.insert(0, sys.argv[1])
@@ -292,9 +292,12 @@ def interrupted():
     os.kill(os.getpid(), signal.SIGTERM)  # Before the caller has the PID.
   return child
 os.fork = interrupted
-args = types.SimpleNamespace(files=[], filetype=None)
+args = types.SimpleNamespace(files=[], filetype=None, timings=False)
+def streamed():
+  with nvcat_cli.appending(os.pipe()[0], os.devnull, None):
+    pass
 for start in (lambda: nvcat_cli.each_file(args, [("a", __file__ if "__file__" in globals() else sys.argv[1], None)]),
-              lambda: nvcat_cli.edit_loop(args, {"editor": "true", "nvim": "nvim"}, ["a"])):
+              lambda: nvcat_cli.edit_loop(args, {"editor": "true", "nvim": "nvim"}, ["a"]), streamed):
   try:
     if start() is None:  # The child, which would render.
       time.sleep(20)
@@ -310,7 +313,7 @@ for start in (lambda: nvcat_cli.each_file(args, [("a", __file__ if "__file__" in
     print("stopped")
   children.clear()
 PY
-  [ "$output" = $'stopped\nstopped' ] || { echo "$output"; return 1; }
+  [ "$output" = $'stopped\nstopped\nstopped' ] || { echo "$output"; return 1; }
 }
 
 @test "without a file on a terminal, a usage error names what is missing" {
@@ -337,7 +340,7 @@ PY
   run --separate-stderr "$NVCAT" --filetypes
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [ "${lines[0]}" = $'markdown\tfiletypes.json\t*.md *.markdown *.mdown *.mdwn *.mkd *.mkdn\t' ]
+  [ "${lines[0]}" = $'markdown\tfiletypes.json\t*.md *.markdown *.mdown *.mdwn *.mkd *.mkdn *.mdx *.qmd *.rmd *.smd\t' ]
   [[ $output == *$'\nconf\tfiletypes.json\t*.conf '*$'\t*.rules\n'* ]]
   [[ $output == *$'\njust\tfiletypes.json\t*.just justfile .justfile\t\n'* ]]
   [[ $output == *$'\nsed\tregex\t*.sed\t\n'* ]]
@@ -417,5 +420,5 @@ print(len(filetypes.accepted() - {"markdown"} | {"markdown"}))' "$ROOT")
 @test "--filetypes survives a closed pipe" {
   run bash -c '"$1" --filetypes | head -1' _ "$NVCAT"
   [ "$status" -eq 0 ]
-  [ "$output" = $'markdown\tfiletypes.json\t*.md *.markdown *.mdown *.mdwn *.mkd *.mkdn\t' ]
+  [ "$output" = $'markdown\tfiletypes.json\t*.md *.markdown *.mdown *.mdwn *.mkd *.mkdn *.mdx *.qmd *.rmd *.smd\t' ]
 }
