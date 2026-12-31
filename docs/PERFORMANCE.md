@@ -146,42 +146,17 @@ importing tomllib and reading the config (4 ms); json and the filetype tables (2
 detection itself is under 2 ms. None of this is per-filetype work; the config file and the larger CLI would
 cost the same in a Markdown-only nvcat.
 
-## Tree-sitter highlighter index
+## Tree-sitter highlighter
 
 For each drawn line, Neovim's Tree-sitter highlighter (`on_range_impl` in
 `runtime/lua/vim/treesitter/highlighter.lua`, 0.12 and later) walks every highlight state in the window, one
 per tree. Markdown injects a tree per inline span and per code block, so a 900-line table document has about
-2,650 states, and counting the visits on `large.md` showed 0.4% of them touch the line being drawn. This walk
-was most of the redraw time on large documents.
+2,650 states, and 0.4% of the visits touch the line being drawn. Reported as
+[neovim#42675](https://github.com/neovim/neovim/issues/42675) and fixed by
+[neovim#42735](https://github.com/neovim/neovim/pull/42735), which is in 0.12.7 and 0.13.0: time in the callbacks went
+from 2407 to 180 ms on a 600-row table. nvcat 0.15.0 to 0.54.1 patched the highlighter with an index of its own
+(`index_highlighter`) on Neovims without the fix; without it, 0.12.0 to 0.12.6 draw such a table in 2.3 s instead of
+0.63 s.
 
-`index_highlighter` in `profile.lua` builds, per list of states, the rows each tree covers and the trees in
-start order, and narrows the list each call sees to the trees on its rows plus the next tree to start. The
-states keep their order, so extmark priorities and the output are unchanged; `tests/highlighter.bats`
-compares the output with the index on and off. One behavior differs: the stock loop counts trees above the
-line toward the skip-ahead position it returns, so that position is behind the line and Neovim calls again for
-the next line. Narrowed, it is the next capture or tree start, so Neovim makes fewer calls.
-
-Reported upstream as [neovim#42675](https://github.com/neovim/neovim/issues/42675). The fix,
-[neovim#42735](https://github.com/neovim/neovim/pull/42735) (merged 2026-11-07), keeps the loop over every tree
-but stores each root range in its state, so the check per tree allocates nothing, and trees above the line no
-longer hold back the skip-ahead position. Applied onto c5641b2 (medians of 5, load 4.1-4.5), on_range time drops
-from 2407 to 180 ms on the 600-row table and from 969 to 94 ms on `large.md`. The index still halves on_range on
-the table (180 to 95 ms, a render of 853 against 727 ms), and on the other samples it was 9-15% slower overall.
-So on a Neovim whose `prepare_highlight_states` sets `root_range`, the patch stays off and reports `not needed`;
-`NVCAT_HIGHLIGHT_INDEX=1` forces it, which `benchmarks/highlighter` uses for its indexed mode.
-
-Before the fix the patch depends on private internals: it checks each one, stays off when one is missing, and
-reports the reason as `highlight_index` in `--timings`. Rerun `benchmarks/highlighter` after a Neovim upgrade.
-
-<!-- highlighter:start -->
-
-Recorded 2026-12-11T18:14Z by `benchmarks/highlighter` (nvcat 0.40.0, e955ac6-dirty), NVIM v0.14.0-dev-5+ga130e44f5a, load 6.97. Complete renders at 100 columns, medians of 3 runs per mode, the modes alternating. Milliseconds; on_range is the time inside Neovim's per-range highlighter callbacks.
-
-| Document | Lines | Highlight states | on_range calls, stock / indexed | on_range, stock | on_range, indexed | Render, stock | Render, indexed | Change |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| benchmarks/medium.md | 353 | 309 | 624 / 624 | 69 | 70 | 851 | 880 | +3% |
-| benchmarks/large.md | 888 | 707 | 1564 / 1564 | 134 | 121 | 1281 | 1274 | -1% |
-| benchmarks/code.md | 546 | 125 | 1010 / 1010 | 84 | 79 | 702 | 705 | +0% |
-| 600-row table (generated) | 604 | 2,406 | 1207 / 1207 | 225 | 183 | 1612 | 1608 | -0% |
-
-<!-- highlighter:end -->
+From 0.14, Neovim also asks the highlighter for each line's height. `index_conceal` in `profile.lua` answers from the
+trees by row, and `tests/highlighter.bats` compares its answers and the output with Neovim's own.

@@ -126,10 +126,6 @@ bench-compare ref *args:
 bench-filetypes *args: dispatch
     benchmarks/filetypes {{ args }}
 
-# Run benchmarks/highlighter (the highlighter index on and off; --update rewrites docs/PERFORMANCE.md)
-bench-highlighter *args:
-    benchmarks/highlighter {{ args }}
-
 # Generate nvcat-dispatch and filetypes.bat.json from the filetype tables and this machine's bat (not tracked)
 dispatch:
     ./gen-dispatch

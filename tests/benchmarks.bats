@@ -90,18 +90,6 @@ print('ok')"
   [[ $output == *'not in filetypes.json: nosuch'* ]]
 }
 
-@test "the highlighter benchmark compares one document in both modes and records nothing" {
-  NVCAT_HIGHLIGHT_INDEX=1 "$ROOT/nvcat" --paging=never --columns 80 --lines 1 --timings-json "$ROOT/benchmarks/small.md" 2>&1 >/dev/null |
-    python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)["highlight_index"] != "on")' ||
-    skip "this Neovim has no highlighter index to compare"
-  before=$(sha1sum <"$ROOT/docs/PERFORMANCE.md")
-  run --separate-stderr "$ROOT/benchmarks/highlighter" --runs 1 --max-load 1000 "$ROOT/tests/fixtures/markdown/sample.md"
-  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
-  [[ $output == '<!-- highlighter:start -->'* && $output == *'<!-- highlighter:end -->' ]]
-  grep -qE '^\| sample\.md \| [0-9]+ \| [0-9,]+ \| [0-9]+ / [0-9]+ \|' <<<"$output"
-  [ "$(sha1sum <"$ROOT/docs/PERFORMANCE.md")" = "$before" ]
-}
-
 # The recorded results; there is no history.tsv until the first recorded run.
 records() {
   cksum "$ROOT/benchmarks/history.tsv" "$ROOT/SYNTAX.md" 2>/dev/null || true
