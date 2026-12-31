@@ -69,9 +69,11 @@ Reviewed: 2026-12-31
   page. Bring both commands to help-format v1 (`~/.claude/CLAUDE.md`): help, man page, README usage and the bash, zsh
   and fish completions generated from one spec, with a test that fails when one drifts.
   Done in 0.46.0: `nvcat_spec.py`, `nvcat_help.py`, `tests/help.bats`.
-- [ ] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
+- [~] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
   fix (0.12 releases, dev builds before 2026-11-07) still use it. When the minimum Neovim has the fix, delete
   it, `tests/highlighter.bats` and `benchmarks/highlighter`, and the README and PERFORMANCE notes.
+  Checked 2026-12-31: 0.12.7 and 0.13.0 have the fix, 0.11 never used the index, so only 0.12.0-0.12.6 still need it. It can go
+  once nvcat asks for 0.12.7 where it runs on 0.12, or accepts slower tables there (the output is the same).
 - [x] **Non-numeric fzf size variables give a raw ValueError.** (p3) [bug] (done 2026-10-31 18:40) `int(os.environ["FZF_PREVIEW_COLUMNS"])`
   in `nvcat` main() prints `invalid literal for int()`; report which variable was bad instead.
 - [x] **less shows Nerd Font icons as `<U+F0CA3>`.** (p1) [bug] (done 2026-10-31 16:27) less treats Private Use Area code points as
@@ -183,9 +185,10 @@ Reviewed: 2026-12-31
   unpaged, with nothing between them to say which is which, and refuses `-p` and `--follow` with more than one. Decided:
   one nvim pager with a buffer per file (`L` next, `H` previous, the count in the status line); `-c` prints them with a
   heading each. bat-dynamic then passes several on.
-- [ ] **gen-dispatch writes its outputs in place.** (p3) [bug] (added 2026-12-31) `gen-dispatch` rewrites `nvcat-dispatch` and
+- [x] **gen-dispatch writes its outputs in place.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 04:04) `gen-dispatch` rewrites `nvcat-dispatch` and
   `filetypes.bat.json` with `write_text`, so a preview, or a second test run in the same checkout (setup_suite regenerates
   both), can read a truncated file. Write a temporary file beside each and `os.replace` it.
+  Done in 0.54.1.
 
 ## Performance
 
@@ -379,10 +382,14 @@ Reviewed: 2026-12-31
   no line wider than the output. It found the cursor row shown as raw Markdown under render-markdown's
   default anti-conceal (fixed). Code labels past a `code.min_width` wider than the output are cut off, as
   in Neovim.
-- [ ] (p3) [test] (added 2026-10-26) Qualify transparent backgrounds, combining characters, emoji, and wide glyphs in more terminal/font combinations.
+- [x] (p3) [test] (added 2026-10-26) (done 2026-12-31 04:04) Qualify transparent backgrounds, combining characters, emoji, and wide glyphs in more terminal/font combinations.
   0.21.0 tests the output cells (`tests/reference.bats`: one emission per wide glyph, combining marks on
   their base, a wide glyph wrapping whole, `49` for the default background). Left: looking at the output in
   each terminal and font, which needs a person; record the combinations in the README.
+  Done in 0.54.1 with screenshots of Kitty, Alacritty (also in tmux) and xterm, two fonts each: README, "Terminals and fonts".
+- [~] **Joined emoji shift the rest of their row in Alacritty, tmux and xterm.** (p3) [feature] (added 2026-12-31) They draw `❤️`,
+  `👍🏽` and `👩‍💻` in 1, 4 or more columns where Neovim counts 2, so table borders after them are out of line (Kitty agrees with
+  Neovim). In output to a terminal, nvcat could set the column after such a cluster (`CSI n G`); not in pipes, less or fzf.
 - [x] (p3) [feature] (done 2026-10-31 14:55) Preserve additional underline attributes and assess terminal hyperlink support.
   Done in 0.21.0: underline styles as `4:2`-`4:5` with `58:2::R:G:B` colors, and OSC 8 links from the
   `url` Neovim attaches to Markdown links (`--hyperlinks auto|always|never`). less 668 passes both through.
@@ -416,16 +423,26 @@ Reviewed: 2026-12-31
   developer's `config.toml`, theme and render-markdown options; a default-options bug hid behind that until
   0.21.0. `just test-defaults` (0.27.1) runs the suite with no config file, and `.github/workflows/ci.yml` (0.31.0) on a
   clean Ubuntu with pinned tools. Only the parsers Neovim bundles are installed, so tests that need others skip there.
-- [ ] **Tests run headless Neovim with no time limit.** (p2) [test] (added 2026-12-12) `tests/highlighter.bats` starts
+- [x] **Tests run headless Neovim with no time limit.** (p2) [test] (added 2026-12-12) (done 2026-12-31 04:04) `tests/highlighter.bats` starts
   `nvim --headless ... -c "luafile check.lua" -c qall` directly (line 302, the `matchable_patterns` test; line 19 too).
   When the code under test loops, Neovim never reaches `qall`. Five such Neovims from runs on 2026-12-11 12:45-12:51
   (default, v0.11.7 and v0.12.6 builds) were orphaned when the runs were stopped and spun a core each for 12 hours,
   until killed by hand; a busy Lua loop ignores SIGTERM, so they needed SIGKILL. Wrap each in
   `timeout -s KILL N` (or a helper that does), so a hang fails its test and leaves nothing running; consider having
   the "Neovim left running" check cover these direct calls too.
-- [ ] **Two stale statements in the README's limits.** (p3) [docs] (added 2026-12-31) The end of README.md says "there is no
+  Done in 0.54.1: `headless` in `tests/highlighter.bats` kills it after 60 s. The other direct calls had a limit already.
+- [~] **A run directory is sometimes still left in `/tmp`.** (p3) [bug] (added 2026-12-31) 11 `/tmp/nvcat-*` without an owner in one night, about one
+  per run of the full suite: empty, or with an `nvim.log` of two warnings from a Neovim that was starting ("Failed to start
+  server: permission denied"). Probably it writes the log, and makes the directory again, after `cleanup_child()` has removed it
+  and gone: that Neovim was not registered yet. Find which test leaves one; perhaps register the PID sooner, or have the
+  child look once more a second later. `tests/robustness.bats` "a Neovim that outlives a SIGKILLed nvcat" fails when another
+  run leaves one meanwhile, since `run_dirs` counts everybody's.
+- [~] **Test on Neovim 0.12.7 and 0.13.0.** (p2) [test] (added 2026-12-31) Both are out, 0.13.0 as the latest release, but CI and
+  `tests/nvim-versions` pin 0.11.7 and 0.12.6. Add their digests, the CI matrix entries and the README's list.
+- [x] **Two stale statements in the README's limits.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 04:04) The end of README.md says "there is no
   persistent worker" (`NVCAT_WORKER=1` starts one) and "Released-Neovim compatibility remains unverified" (CI tests
   v0.11.7 and v0.12.6).
+  Done in 0.54.1.
 
 ## Filetype support
 

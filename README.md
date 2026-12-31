@@ -714,8 +714,27 @@ readiness, Python converts the RGB screen grid into ANSI output and closes Neovi
 `readonly.py` restricts filesystem writes with Linux Landlock to the per-run `/tmp/nvcat-*` directory
 (and terminal devices), which is also `TMPDIR` for Neovim and external pagers. A small child forked before
 the sandbox removes that directory once nvcat exits, however it exits. The query extension handles C++ fence labels.
-Each invocation starts a new Neovim; there is no persistent worker. Width is limited to 10–500 columns;
+Each invocation starts a new Neovim, except fzf previews with [the worker](#worker-for-fzf-previews) on. Width is limited to 10–500 columns;
 input over 10 MiB and complete Markdown output over 1,000 screen rows fall back to bat (see
 [Limits and fallback](#limits-and-fallback)). A viewport still loads the whole input file.
 
-Released-Neovim compatibility remains unverified (see TODO.md).
+### Terminals and fonts
+
+Looked at on 2026-12-31, printed with `nvcat -c` on a terminal background unlike the theme's, with Noto Color Emoji and
+Noto Sans CJK for what the font lacks:
+
+| Terminal | Hack Nerd Font | DejaVuSansM Nerd Font |
+|---|---|---|
+| Kitty 0.45.0 | all right | all right, but for one Nerd Font icon (U+F015) drawn as another glyph |
+| Alacritty 0.18.0-dev | right, but for joined emoji | the same, and combining marks are drawn beside their letter |
+| Alacritty 0.18.0-dev in tmux | right, but for joined emoji | not looked at |
+| xterm 407 | right, but for joined emoji | the same, with gaps in the line above a code block |
+
+Right means: the terminal's own background shows wherever the theme sets none, and CJK, full-width and half-width
+characters, emoji, flags, combining marks, Nerd Font icons and box drawing keep table borders aligned. Joined emoji are
+those of several code points: with a variation selector (`❤️`), a skin tone (`👍🏽`) or a joiner (`👩‍💻`). Neovim gives each
+two columns, as Kitty does; the others draw them narrower or wider, so what follows on that row, such as a table's
+border, is shifted.
+
+CI runs the test suite against the Neovim releases listed under [Requirements](#requirements) and, each night, against
+Neovim's nightly build.

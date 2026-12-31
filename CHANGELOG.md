@@ -6,6 +6,18 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.54.1] - 2026-12-31
+
+### Added
+
+- README: how CJK, emoji, combining marks and icons look in Kitty, Alacritty, tmux and xterm, with two fonts.
+
+### Fixed
+
+- `gen-dispatch` replaces `nvcat-dispatch` and `filetypes.bat.json` in one step, so a preview at that moment never reads
+  half a file.
+- README: fzf previews can use a persistent worker, and released Neovim versions are tested.
+
 ## [0.54.0] - 2026-12-31
 
 ### Added
