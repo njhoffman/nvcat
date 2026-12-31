@@ -4,10 +4,12 @@ filetypes.bat.json, bat's claims for nvcat itself."""
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shlex
 import sys
+import tempfile
 
 import filetypes
 
@@ -334,6 +336,20 @@ def generate(first, rest, version, patterns, strips=True):
   return "\n".join(out) + "\n", claimed
 
 
+def write(path, text, mode):
+  """Write a file in one step, so that a preview or another run that reads it meanwhile gets the old one or the new one."""
+  path = path.resolve()  # A symlink stays one.
+  descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+  try:
+    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+      file.write(text)
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+  except BaseException:
+    os.unlink(temporary)
+    raise
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument("--output", type=Path, default=ROOT / "nvcat-dispatch", help="Script to write, or - for stdout")
@@ -356,11 +372,10 @@ def main():
   if str(args.output) == "-":
     sys.stdout.write(script)
   else:
-    args.output.write_text(script)
-    args.output.chmod(0o755)
+    write(args.output, script, 0o755)
     print(f"Wrote {args.output} ({len(claimed)} bat-claimed patterns)", file=sys.stderr)
   if str(args.claims) != "-":
-    args.claims.write_text(claims_json(claimed, version))
+    write(args.claims, claims_json(claimed, version), 0o644)
   return 0
 
 

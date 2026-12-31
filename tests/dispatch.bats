@@ -76,6 +76,21 @@ PY
   cmp "$BATS_TEST_TMPDIR/a.json" "$BATS_TEST_TMPDIR/b.json"
 }
 
+@test "gen-dispatch replaces its outputs in one step, so that a reader never gets half of one" {
+  local out=$BATS_TEST_TMPDIR/out
+  mkdir "$out"
+  echo 'old script' > "$out/dispatch"; echo 'old claims' > "$out/claims.json"
+  ln -s dispatch "$out/link"
+  # A file that is open keeps the old text when it is replaced, and loses it when it is written in place.
+  exec 5< "$out/dispatch" 6< "$out/claims.json"
+  "$ROOT/gen-dispatch" --output "$out/link" --claims "$out/claims.json" 2>/dev/null
+  [ "$(cat <&5)" = 'old script' ] && [ "$(cat <&6)" = 'old claims' ]
+  exec 5<&- 6<&-
+  [ -L "$out/link" ] && [ -x "$out/dispatch" ] && [ "$(stat -c %a "$out/claims.json")" = 644 ]
+  cmp "$out/dispatch" "$DISPATCH"
+  [ "$(ls -A "$out" | wc -l)" -eq 3 ]  # No temporary file is left.
+}
+
 @test "without bat, gen-dispatch writes a router with no bat claims and says why" {
   # A PATH without bat: gen-dispatch runs bat by name.
   mkdir -p "$BATS_TEST_TMPDIR/empty"
