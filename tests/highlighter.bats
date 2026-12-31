@@ -12,11 +12,19 @@ setup() {
   FIXTURES=$BATS_TEST_DIRNAME/fixtures
 }
 
+# run a headless Neovim that is killed when it hangs, so that it fails its test and is not left spinning. SIGKILL,
+# since a busy Lua loop ignores SIGTERM.
+headless() {
+  run timeout -s KILL "${NVCAT_TEST_LIMIT:-60}" "$NVIM" --headless "$@"
+  # 137 from GNU's timeout, 124 from the Rust coreutils'.
+  [[ $status != 137 && $status != 124 ]] || { echo "Neovim was killed after ${NVCAT_TEST_LIMIT:-60} s: $*"; return 1; }
+}
+
 # Run Lua in a clean headless Neovim with profile.lua loaded; LUA's io.write output is the result.
 profile_lua() {
   local script=$BATS_TEST_TMPDIR/probe.lua
   printf '%s\n' "$1" "dofile('$ROOT/profile.lua')" "$2" >"$script"
-  run "$NVIM" --clean --headless -l "$script"
+  headless --clean -l "$script"
 }
 
 # 0 when this Neovim is 0.12 or later, the first release with the highlighter's on_range path.
@@ -299,9 +307,18 @@ local ok, message = pcall(function()
 end)
 io.stdout:write(ok and "ok" or message)
 LUA
-  run env "${NVCAT_NVIM:-nvim}" --headless --noplugin -n -i NONE -u "$ROOT/profile.lua" \
+  headless --noplugin -n -i NONE -u "$ROOT/profile.lua" \
     --cmd "set rtp^=${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site" -c "luafile $BATS_TEST_TMPDIR/check.lua" -c qall
   [ "$output" = ok ] || { echo "$output"; return 1; }
+}
+
+@test "a headless Neovim that hangs in Lua is killed, and fails its test" {
+  local before=$SECONDS
+  NVCAT_TEST_LIMIT=2
+  if profile_lua "" "io.write(vim.fn.getpid()) io.flush() while true do end"; then return 1; fi
+  (( SECONDS - before < 30 ))
+  [[ $output =~ ^[0-9]+ ]]
+  ! kill -0 "${BASH_REMATCH[0]}" 2>/dev/null
 }
 
 @test "a document's words decide its injections, in a Neovim that renders no other" {
