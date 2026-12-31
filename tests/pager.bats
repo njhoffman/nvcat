@@ -91,6 +91,41 @@ LUA
   session follow-colors "$json" --follow
 }
 
+@test "following that stops between a change and its reload stays stopped, and leaves the next document alone" {
+  cd "$BATS_TEST_TMPDIR"
+  echo one > a.log
+  echo two > b.log
+  cat > stop.lua <<'LUA'
+local M = nvcat
+M.rendered, M.filetype, M.lang, M.syntax = false, "text", "text", "regex"
+local watchers, new = 0, vim.uv.new_fs_event
+vim.uv.new_fs_event = function()
+  watchers = watchers + 1
+  return new()
+end
+local function append(text)
+  local handle = assert(io.open("a.log", "a"))
+  handle:write(text)
+  handle:close()
+end
+vim.cmd("edit a.log")
+local tail = M.follow("a.log")
+-- The event arrives, but what it queues has not run yet: uv.run() does not run scheduled functions.
+append("changed\n")
+vim.uv.sleep(50)
+vim.uv.run("nowait")
+tail.stop()
+vim.cmd("edit b.log")
+M.signature = "b.log's"
+vim.wait(200)
+append("again\n")
+vim.wait(1500) -- Past the timer's second.
+io.write(("watchers %d, signature %s, shows %s"):format(watchers, M.signature, vim.api.nvim_buf_get_lines(0, 0, -1, false)[1]))
+LUA
+  run timeout -s KILL 30 "${NVCAT_NVIM:-nvim}" --headless --noplugin -n -i NONE -u "$ROOT/profile.lua" -c 'luafile stop.lua' -c 'qa!'
+  [ "$output" = "watchers 1, signature b.log's, shows two" ] || { echo "$output"; return 1; }
+}
+
 @test "--follow refuses stdin, an external pager, a viewport and a pipe in one line" {
   run --separate-stderr "$NVCAT" --follow - < "$DOCUMENT"
   [ "$status" -eq 1 ] && [ "$stderr" = 'nvcat: --follow needs a file, not stdin' ]

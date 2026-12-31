@@ -1339,6 +1339,7 @@ end
 function M.follow(path)
   local buf, win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
   local following = true
+  local stopped = false -- What an event has queued still runs after stop(), when another document may be shown.
   vim.cmd("normal! G")
   local moved = vim.api.nvim_create_autocmd("CursorMoved", { buffer = buf, callback = function()
     following = vim.api.nvim_win_get_cursor(win)[1] == vim.api.nvim_buf_line_count(buf)
@@ -1346,6 +1347,9 @@ function M.follow(path)
 
   local watcher
   local function reload()
+    if stopped then
+      return
+    end
     local current = signature(path)
     if current == nil or current == M.signature then
       return -- Removed (wait for it to come back) or unchanged.
@@ -1372,8 +1376,11 @@ function M.follow(path)
   end
 
   local function watch()
+    if stopped then
+      return
+    end
     if watcher then
-      watcher:stop()
+      watcher:close()
     end
     watcher = vim.uv.new_fs_event()
     -- A rename or replacement leaves the watch on the old file: watch the path again after each event.
@@ -1385,14 +1392,14 @@ function M.follow(path)
   watch()
   local timer = vim.uv.new_timer()
   timer:start(1000, 1000, vim.schedule_wrap(function()
-    if signature(path) ~= M.signature then
+    if not stopped and signature(path) ~= M.signature then
       reload()
       watch()
     end
   end))
   reload()
   return { stop = function()
-    watcher:stop()
+    stopped = true
     watcher:close()
     timer:stop()
     timer:close()
