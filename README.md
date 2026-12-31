@@ -416,6 +416,10 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   written. After `G` the view stays at the end. `q` ends the writer, and `Ctrl-o` prints what has come. Input that ends within 0.15 s
   of the first screenful is handled whole, as a file is. The pager takes up to 100 MiB of it.
 
+  **Jupyter notebooks** (`.ipynb`) are shown as Markdown: the text, the code in its language's colors, and each cell's output up to 50
+  lines. An image is a placeholder, `[image/png]`. Line numbers and `--start-line` count the lines of that Markdown. `--syntax regex`,
+  `--highlight-line` and `--follow` show the file's JSON, and so does a file that is no notebook. In the pager, `Ctrl-e` cannot edit one.
+
   **Colored input** from a pipe keeps its ANSI colors, unless `--filetype` names what it is, so nvcat can be `GIT_PAGER` (also with
   delta), `PAGER` or `MANPAGER`. Colors 0 to 15 are the theme's `terminal_color_N`. Every other escape sequence is dropped. A file's
   escape sequences are shown as text, except with `--ansi`.

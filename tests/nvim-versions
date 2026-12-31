@@ -22,7 +22,7 @@ CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/nvcat/nvim
 # 0.10.4 stays pinned below for the minimum-version test (dependencies.bats); nvcat refuses it.
 DEFAULT_VERSIONS=(v0.11.7 v0.12.6 v0.12.7 v0.13.0)
 DEFAULT_TESTS=(version config render robustness dependencies inputs fallback paging pager timings languages highlighter
-  attributes reference worker highlight_wait display piped)
+  attributes reference worker highlight_wait display piped notebook)
 
 # version/arch -> sha256 of nvim-linux-<arch>.tar.gz
 declare -A SHA256=(

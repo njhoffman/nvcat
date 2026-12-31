@@ -159,11 +159,12 @@ class Worker:
     self.start(environment)
 
   def render(self, request, connection):
-    path = nvcat.input_path(Path(request["path"]))
+    filetype = nvcat.resolve_filetype(request.get("filetype"), Path(request["path"]))
+    filetype, path = nvcat.readable_notebook(filetype, nvcat.input_path(Path(request["path"])), Path(self.temporary) / "notebook.md",
+                                             request.get("highlight"))
     size = path.stat().st_size
     with open(path, "rb") as handle:
       binary = b"\0" in handle.read(nvcat.BINARY_PROBE)
-    filetype = nvcat.resolve_filetype(request.get("filetype"), Path(request["path"]))
     # What nvcat decides by itself: bat for these, and the notices that go with it.
     if size > nvcat.MAX_BYTES or binary or (filetype is not None and "accept" in filetype):
       raise nvcat.Unsupported("not for the worker")

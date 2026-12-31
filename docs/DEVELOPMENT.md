@@ -17,6 +17,7 @@
 | `pager_ui.lua` | The nvim pager's status line and scrollbar, loaded only by the pager |
 | `readonly.py` | Linux Landlock write restriction |
 | `ansi.py` | Turns input with ANSI colors into text and marks; imported only for such input |
+| `notebook.py` | Turns a Jupyter notebook into Markdown; imported only for one |
 | `queries/markdown/injections.scm` | C++ fence-label injection |
 
 The renderer starts Neovim with its own init file and reads selected appearance modules from the editor config.

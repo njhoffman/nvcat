@@ -882,6 +882,20 @@ def resolve_filetype(name, path):
   return {"filetype": entry["filetype"], "lang": entry.get("lang", entry["filetype"])}
 
 
+def readable_notebook(filetype, path, target, raw=False):
+  """The (filetype, path) to render for a file: of a Jupyter notebook, its Markdown, written to target; of one that cannot be read,
+  or with raw, its JSON; of anything else, as given."""
+  if not filetype or filetype.get("filetype") != "ipynb":
+    return filetype, path
+  if not raw:
+    import notebook  # Only for these.
+    text = notebook.markdown(path)
+    if text is not None:
+      target.write_text(text, encoding="utf-8", errors="replace")
+      return {"filetype": "markdown", "lang": "markdown"}, target
+  return {"filetype": "json", "lang": "json"}, path
+
+
 def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False, rest=None, depth="24bit",
                  number=False, highlight=None):
   """Yield bat's rendering of path in whole lines, as it comes, without the file's own escape sequences; with height, only the
@@ -1426,10 +1440,12 @@ def several(args):
         print(f"nvcat: {error}", file=sys.stderr)
         status = 1
         continue
-      name = args.filetype
+      original, name = path, args.filetype
       if stdin and name in (None, filetypes.AUTO, filetypes.ANY):
         name = filetypes.modeline_filetype(path) or "markdown"
       documents.append((name_of(file), path if stdin else file, name))
+      filetype = resolve_filetype(name, None if stdin else file)
+      filetype, path = readable_notebook(filetype, path, Path(shared) / f"notebook-{number}.md", args.syntax == "regex" or args.highlight_line)
       problem = unpageable(path)
       measured.append(path)
       if problem:
@@ -1438,8 +1454,7 @@ def several(args):
         measured[-1] = notice if problem == BINARY else path
         opened.append(pager_document(name_of(file), notice, resolve_filetype("text", None), args.syntax, False))
         continue
-      filetype = resolve_filetype(name, None if stdin else file)
-      opened.append(pager_document(name_of(file), path, filetype, engine(args.syntax, filetype, path), not stdin))
+      opened.append(pager_document(name_of(file), path, filetype, engine(args.syntax, filetype, path), not stdin and path == original))
     if not opened:
       return status
     size = shutil.get_terminal_size()
@@ -1840,7 +1855,7 @@ def run(args, timings):
       # Only up to the limit: what follows can be endless, and bat reads it from there. Unbuffered, so that it is still there.
       source = os.open(args.file, os.O_RDONLY) if pipe else sys.stdin.fileno()
       with open(path, "wb") as handle:
-        screens = pager == "nvim" and REPORT is not None and wants_pager(args.paging, all_rows) and not args.follow
+        screens = pager == "nvim" and REPORT is not None and wants_pager(args.paging, all_rows) and not args.follow and args.filetype != "ipynb"
         waited = 1 if args.paging == "always" else terminal.lines  # Lines that are sure to be paged.
         seen, opens = 0, None
         while handle.tell() <= MAX_BYTES:
@@ -1863,6 +1878,10 @@ def run(args, timings):
     # stdin has no name to detect from, so only a modeline in what was read can change it from Markdown.
     filetype = resolve_filetype(args.filetype or (filetypes.modeline_filetype(path) if stdin else None),
                                 None if stdin else args.file)
+    source = path
+    if rest is None and not args.ansi:  # Lines to follow or to highlight are the file's own.
+      filetype, path = readable_notebook(filetype, path, Path(temporary) / "notebook.md", args.syntax == "regex" or args.follow or args.highlight_line)
+    converted = path != source
     painter = None
     if args.ansi or (stdin and not args.filetype and args.use_color and has_colors(path)):
       if args.follow:
@@ -1873,9 +1892,9 @@ def run(args, timings):
         painter, path = painted(path, temporary, streamed is None)
         filetype["ansi"] = str(path.with_suffix(".marks"))
     auto = filetype is not None and "accept" in filetype
-    args.syntax = engine(args.syntax, filetype, path if stdin else args.file)
+    args.syntax = engine(args.syntax, filetype, path if stdin or converted else args.file)
     # The pager shows whatever Neovim detects: there is no bat to hand it to once it runs, and the probe has accepted it.
-    document = pager_document(name_of(args.file), path, None if auto else filetype, args.syntax, not stdin and not args.ansi)
+    document = pager_document(name_of(args.file), path, None if auto else filetype, args.syntax, not stdin and not args.ansi and not converted)
     timings.since("input and filetype", start)
     viewport = None if all_rows else height
     if args.follow:
