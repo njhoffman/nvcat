@@ -656,6 +656,7 @@ function M.setup(channel, paths)
   start = lap("setup: icons", start)
   require("render-markdown").setup(config)
   dofile(paths.render_markdown .. "/plugin/render-markdown.lua")
+  M.open_tables()
   start = lap("setup: render-markdown", start)
   M.tune_markdown_queries()
   lap("setup: query tuning", start)
@@ -682,6 +683,113 @@ function M.tune_markdown_queries()
   rewrite_query("markdown", "highlights", function(text)
     return (text:gsub('%(#set! conceal_lines ""%)', ""))
   end)
+end
+
+-- GitHub draws table rows without a first or a last pipe, and Tree-sitter reads them, but render-markdown leaves such a row, and a table
+-- whose delimiter row is one, as it is (render-markdown#673). Give its parser the missing pipe, of no width at the row's edge, and draw it as
+-- inline text. These are its internals: without one of them, or once it reads such rows itself, nothing changes.
+function M.open_tables()
+  local found, Parser = pcall(require, "render-markdown.parser.table")
+  local loaded, Render = pcall(require, "render-markdown.render.markdown.table")
+  local has_env, env = pcall(require, "render-markdown.lib.env")
+  if not (found and loaded and has_env and type(Parser) == "table" and type(Render) == "table"
+    and type(Parser.row_parts) == "function" and type(Render.row) == "function" and type(Render.shift) == "function"
+    and type(Render.row_fits) == "function" and type(vim.tbl_get(env, "win", "width")) == "function") then
+    return
+  end
+  local row_parts, draw_row, shift, row_fits = Parser.row_parts, Render.row, Render.shift, Render.row_fits
+
+  function Parser:row_parts(node, cell_type)
+    if cell_type == "pipe_table_delimiter_cell" then
+      self.nvcat_column = node:col()
+    end
+    local parts = row_parts(self, node, cell_type)
+    if parts then
+      return parts
+    end
+    local pipes, cells = {}, {}
+    node:for_each_child(function(child)
+      if child.type == "|" then
+        table.insert(pipes, child)
+      elseif child.type == cell_type then
+        table.insert(cells, child)
+      end
+    end)
+    if #pipes == 0 or #cells == 0 then
+      return nil
+    end
+    table.sort(pipes)
+    table.sort(cells)
+    local first, last = cells[1], cells[#cells]
+    if first.start_col < pipes[1].start_col then
+      -- Below the delimiter row's start, also where the text is indented further.
+      local column, start = self.nvcat_column, first.start_col
+      local line = vim.api.nvim_buf_get_lines(self.context.buf, node.start_row, node.start_row + 1, false)[1] or ""
+      if column and column < start and line:sub(column + 1, start):find("^ +$") then
+        start = column
+        node.start_col = column
+        node.col = function() return column end
+      else
+        first.nvcat_open = "left"
+      end
+      table.insert(pipes, 1, { nvcat_missing = true, start_col = start, end_col = start, indented = start < first.start_col })
+    end
+    if last.end_col > pipes[#pipes].end_col then
+      last.nvcat_open = last.nvcat_open and "both" or "right"
+      table.insert(pipes, { nvcat_missing = true, start_col = last.end_col, end_col = last.end_col })
+    end
+    return #pipes == #cells + 1 and { pipes = pipes, cells = cells } or nil
+  end
+
+  function Render:row(row)
+    local pipes = row.pipes
+    row.pipes = vim.tbl_filter(function(pipe) return not pipe.nvcat_missing end, pipes)
+    if #row.pipes < #pipes then
+      self.nvcat_highlight = row.node.type == "pipe_table_header" and self.config.head or self.config.row
+      if not vim.tbl_contains({ "trimmed", "padded" }, self.config.cell) then -- It shifts no cells then.
+        self:shift(row.cells[1].node, "left", 0)
+        self:shift(row.cells[#row.cells].node, "right", 0)
+      end
+    end
+    draw_row(self, row)
+    row.pipes = pipes
+    if pipes[1].indented then
+      self.marks:add(self.config, true, row.node.start_row, pipes[1].start_col, {
+        priority = 0, virt_text = self:line():text(self.config.border[10], self.nvcat_highlight):get(), virt_text_pos = "inline",
+      })
+    end
+  end
+
+  -- The padding beside a missing pipe and the pipe are one mark: two at the same place would have no certain order.
+  function Render:shift(node, side, amount)
+    if node.nvcat_open ~= side and node.nvcat_open ~= "both" then
+      return shift(self, node, side, amount)
+    end
+    if amount < 0 then
+      shift(self, node, side, amount)
+    end
+    local line = self:line()
+    if side == "left" then
+      line:text(self.config.border[10], self.nvcat_highlight):pad(amount)
+    else
+      line:pad(amount):text(self.config.border[10], self.nvcat_highlight)
+    end
+    self.marks:add(self.config, true, node.start_row, side == "left" and node.start_col or node.end_col, {
+      priority = 0, virt_text = line:get(), virt_text_pos = "inline",
+    })
+  end
+
+  function Render:row_fits(row)
+    local missing = #vim.tbl_filter(function(pipe) return pipe.nvcat_missing end, row.pipes)
+    if missing == 0 then
+      return row_fits(self, row)
+    end
+    local width = env.win.width
+    env.win.width = function(...) return width(...) - missing end -- What the pipes add to the row.
+    local ok, fits = pcall(row_fits, self, row)
+    env.win.width = width
+    return ok and fits
+  end
 end
 
 -- Whether a line of the buffer could start an HTML block, also one quoted, listed or in another language's comment:

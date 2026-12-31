@@ -247,3 +247,61 @@ PY
   [[ $stderr == *'"engine": "syntax"'* ]]
   [ "$output" != "$treesitter" ]
 }
+
+@test "table rows without a first or a last pipe are drawn as with them" {
+  # Each table with all its pipes, and the same with outer ones left out: every character, and the color of each but a space.
+  visible() {
+    python3 -c 'import re, sys
+for line in sys.stdin.read().split("\n"):
+  style, cells = "", []
+  for sequence, character in re.findall(r"\x1b\[([0-9;]*)m|(.)", line):
+    style = style if character else sequence
+    if character:
+      cells.append(character if character == " " else character + style)
+  print(repr("|".join(cells).rstrip("| ")))'
+  }
+  cat > "$BATS_TEST_TMPDIR/closed.md" <<'MD'
+# Tables
+
+| name | **note** | n |
+|:-----|:--------:|--:|
+| one  | `code` x | 1 |
+| two  | [l](u) 日本 |  22 |
+
+> | a | b |
+> |---|---|
+> | 1 | 2 |
+
+- item
+
+  | a | b |
+  |---|---|
+  | 1 | 2 |
+MD
+  python3 - "$BATS_TEST_TMPDIR" <<'PY'
+import re, sys
+closed = open(sys.argv[1] + "/closed.md").read().split("\n")
+last = lambda line: re.sub(r"\|$", "", line)
+first = lambda line: re.sub(r"^([> ]*)\|", r"\1", line)
+for name, change in {
+  "last": lambda number, line: last(line),
+  "first": lambda number, line: first(line),
+  "both": lambda number, line: first(last(line)),
+  "mixed": lambda number, line: [last, str, first][number % 3](line),
+}.items():
+  open(f"{sys.argv[1]}/{name}.md", "w").write("\n".join(change(number, line) for number, line in enumerate(closed)))
+PY
+  # Also where the cells must wrap.
+  for columns in 60 20; do
+    "$NVCAT" --paging=never --color=always --columns "$columns" "$BATS_TEST_TMPDIR/closed.md" | visible > "$BATS_TEST_TMPDIR/expected"
+    grep -q '│' "$BATS_TEST_TMPDIR/expected"
+    for name in last first both mixed; do
+      "$NVCAT" --paging=never --color=always --columns "$columns" "$BATS_TEST_TMPDIR/$name.md" | visible > "$BATS_TEST_TMPDIR/got"
+      cmp "$BATS_TEST_TMPDIR/got" "$BATS_TEST_TMPDIR/expected" || {
+        echo "$name at $columns"
+        "$NVCAT" --paging=never --color=never --columns "$columns" "$BATS_TEST_TMPDIR/$name.md"
+        return 1
+      }
+    done
+  done
+}
