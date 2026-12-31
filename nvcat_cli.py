@@ -910,10 +910,26 @@ def register_child(pid):
     os.write(CLEANUP_PIPE, f"{pid}\n".encode())
 
 
+def running_in(directory):
+  """Descriptors of this user's processes whose working directory is directory."""
+  found = []
+  for name in os.listdir("/proc") if directory else []:
+    if name.isdigit():
+      with contextlib.suppress(OSError):  # Another user's, or gone.
+        if os.readlink(f"/proc/{name}/cwd") == directory:
+          pidfd = os.pidfd_open(int(name))
+          found.append(pidfd)
+          if os.readlink(f"/proc/{name}/cwd") != directory:  # The PID was reused in between.
+            found.remove(pidfd)
+  return found
+
+
 def cleanup_child(pipe):
   """Body of run_directory()'s child: wait for the parent to exit (end-of-file on the pipe, whose first line is the
   directory and the others PIDs), give the registered Neovims CLEANUP_GRACE seconds to exit and kill those still
-  running, then remove the directory. Neovim may stay running when its run directory is removed under it (0.12), so the order matters."""
+  running, then remove the directory. Neovim may stay running when its run directory is removed under it (0.12), so the order matters.
+  A Neovim that was not registered counts too, by its working directory: one just started, or the server that the pager's
+  Neovim starts. It would write its log, and so make the directory again."""
   directory, pidfds, pending = None, [], b""
   while chunk := os.read(pipe, 4096):
     pending += chunk
@@ -927,6 +943,7 @@ def cleanup_child(pipe):
       except (OSError, ValueError):
         pass  # Already gone.
   deadline = time.monotonic() + CLEANUP_GRACE
+  pidfds += running_in(directory)
   for pidfd in pidfds:
     if not select.select([pidfd], [], [], max(0, deadline - time.monotonic()))[0]:
       try:
@@ -934,7 +951,10 @@ def cleanup_child(pipe):
         select.select([pidfd], [], [], 1)
       except OSError:
         pass
-  # A Neovim that was starting is not registered, and may write its log while the directory is removed.
+  for pidfd in running_in(directory):  # Started since by one of those.
+    with contextlib.suppress(OSError):
+      signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+      select.select([pidfd], [], [], 1)
   deadline = time.monotonic() + CLEANUP_GRACE
   while directory:
     shutil.rmtree(directory, ignore_errors=True)
@@ -967,7 +987,7 @@ def run_directory():
   os.close(read_end)
   CLEANUP_PIPE = write_end
   # Only now, as the fork takes a while: a SIGKILL before the child knows the directory leaves it behind.
-  directory = tempfile.mkdtemp(prefix="nvcat-", dir="/tmp")
+  directory = tempfile.mkdtemp(prefix=f"nvcat-{os.getpid()}-", dir="/tmp")
   os.write(write_end, f"{directory}\n".encode())
   try:
     yield directory
@@ -1235,6 +1255,16 @@ def heading_line(name, width, color):
   return f"\x1b[2m──\x1b[0m \x1b[1m{name}\x1b[0m \x1b[2m{rule}\x1b[0m\n" if color else f"── {name} {rule}\n"
 
 
+@contextlib.contextmanager
+def signals_held():
+  """Deliver what would cancel nvcat only after the block: a signal between a fork and storing its PID would leave the child running."""
+  previous = signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+  try:
+    yield
+  finally:
+    signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
 def each_file(args, documents, heading=None):
   """Render each of several documents, (name, file, filetype), in a process of its own, as a process confines its writes to
   one run's directory for good. heading: the (width, color) of a line with the name before each, or None. Returns the
@@ -1249,7 +1279,8 @@ def each_file(args, documents, heading=None):
         sys.stdout.write(("\n" if printed else "") + heading_line(name, *heading))
         sys.stdout.flush()
         printed = True
-      child = os.fork()
+      with signals_held():
+        child = os.fork()
       if child == 0:
         STARTED = time.monotonic_ns()
         args.files, args.filetype = [file], filetype
@@ -1297,21 +1328,24 @@ def edit_loop(args, settings, paths):
   editor = shlex.split(settings["editor"] or "") or [settings["nvim"]]
   while True:
     read_end, write_end = os.pipe()
-    child = os.fork()
-    if child == 0:
-      os.close(read_end)
-      REPORT = write_end
-      return None
-    os.close(write_end)
+    child = None
     try:
+      with signals_held():
+        child = os.fork()
+      if child == 0:
+        os.close(read_end)
+        REPORT = write_end
+        return None
+      os.close(write_end)
       with open(read_end, "rb") as report:
         view = report.read()  # End of file when the child exits.
       code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
       child = None
     except (KeyboardInterrupt, Cancelled):
-      with contextlib.suppress(OSError):
-        os.kill(child, signal.SIGTERM)
-        os.waitpid(child, 0)  # It stops its Neovim first.
+      if child:
+        with contextlib.suppress(OSError):
+          os.kill(child, signal.SIGTERM)
+          os.waitpid(child, 0)  # It stops its Neovim first.
       raise
     view = json.loads(view) if view else None
     if code != PAGER_EDIT or not view:

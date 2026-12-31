@@ -250,7 +250,7 @@ key = 2" ] || { echo "$output"; return 1; }
   [ $((SECONDS - start)) -lt 4 ]
   "$NVCAT" "${many[@]}" >out 2>/dev/null &
   pid=$!
-  sleep 0.5
+  for _ in $(seq 1 200); do [ -s out ] && break; sleep 0.05; done  # Before its first line, Python may not have started.
   kill -TERM "$pid"
   result=0
   wait "$pid" || result=$?
@@ -259,6 +259,41 @@ key = 2" ] || { echo "$output"; return 1; }
   sleep 0.5
   [ "$(wc -l <out)" -eq "$lines" ]
   [ "$lines" -lt 60 ]
+}
+
+@test "a signal right after nvcat starts a process for a file or a pager stops that process too" {
+  run timeout 30 python3 - "$ROOT" <<'PY'
+import os, signal, sys, time, types
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+signal.signal(signal.SIGTERM, nvcat_cli.cancel)
+fork, children = os.fork, []
+def interrupted():
+  child = fork()
+  if child:
+    children.append(child)
+    os.kill(os.getpid(), signal.SIGTERM)  # Before the caller has the PID.
+  return child
+os.fork = interrupted
+args = types.SimpleNamespace(files=[], filetype=None)
+for start in (lambda: nvcat_cli.each_file(args, [("a", __file__ if "__file__" in globals() else sys.argv[1], None)]),
+              lambda: nvcat_cli.edit_loop(args, {"editor": "true", "nvim": "nvim"}, ["a"])):
+  try:
+    if start() is None:  # The child, which would render.
+      time.sleep(20)
+      os._exit(0)
+  except nvcat_cli.Cancelled:
+    if not children:
+      os._exit(130)
+  try:
+    os.kill(children[-1], 0)
+    print("left running")
+    os.kill(children[-1], signal.SIGKILL)
+  except ProcessLookupError:
+    print("stopped")
+  children.clear()
+PY
+  [ "$output" = $'stopped\nstopped' ] || { echo "$output"; return 1; }
 }
 
 @test "without a file on a terminal, a usage error names what is missing" {

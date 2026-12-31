@@ -219,16 +219,17 @@ PY
   [[ $output == "pager tmp /tmp/nvcat-"*' '[1-9]* ]] || { echo "$output"; return 1; }
 }
 
+# The run directories in /tmp: those of the nvcat process $1, or everybody's.
 run_dirs() {
-  find /tmp -maxdepth 1 -name 'nvcat-*' -type d ! -name 'nvcat-test.*' ! -name 'nvcat-sibling.*' \
+  find /tmp -maxdepth 1 -name "nvcat-${1:+$1-}*" -type d ! -name 'nvcat-test.*' ! -name 'nvcat-sibling.*' \
     2>/dev/null | LC_ALL=C sort  # In a locale, uutils' comm and sort differ over names with underscores.
 }
 
-# Wait up to 5 s for the run directories not in $1 (an earlier run_dirs listing) to disappear.
+# Wait up to 5 s for the run directories not in $1 (an earlier run_dirs listing) to disappear, of process $2 when given.
 run_dirs_removed() {
   local new
   for _ in $(seq 1 100); do
-    new=$(LC_ALL=C comm -13 <(printf '%s\n' "$1") <(run_dirs))
+    new=$(LC_ALL=C comm -13 <(printf '%s\n' "$1") <(run_dirs "${2:-}"))
     [ -z "$new" ] && return 0
     sleep 0.05
   done
@@ -246,17 +247,16 @@ run_dirs_removed() {
 }
 
 @test "the run directory is removed even when nvcat is killed with SIGKILL" {
-  before=$(run_dirs)
   "$NVCAT" --paging=never --columns 80 --all --budget 0 --timeout 30 "$REFERENCE/tables.md" >/dev/null 2>&1 &
   pid=$!
   for _ in $(seq 1 100); do
-    [ -n "$(LC_ALL=C comm -13 <(printf '%s\n' "$before") <(run_dirs))" ] && break
+    [ -n "$(run_dirs "$pid")" ] && break
     sleep 0.02
   done
-  [ -n "$(LC_ALL=C comm -13 <(printf '%s\n' "$before") <(run_dirs))" ] || { echo "no run directory observed"; return 1; }
+  [ -n "$(run_dirs "$pid")" ] || { echo "no run directory observed"; return 1; }
   kill -KILL "$pid"
   wait "$pid" 2>/dev/null || true
-  run_dirs_removed "$before"
+  run_dirs_removed "" "$pid"
 }
 
 @test "the run directory is removed although a starting Neovim writes into it meanwhile" {
@@ -285,7 +285,6 @@ PY
   # Neovim 0.12 stays running when its run directory disappears under it; the cleanup child waits for, then
   # kills, the Neovims nvcat registered, and removes the directory last.
   before_nvims=$(nvims)
-  before_dirs=$(run_dirs)
   source "$HELPERS/slow_input.sh"
   slow_input "$BATS_TEST_TMPDIR/slow.md"
   "$NVCAT" --paging=never --columns 100 --lines 40 --timeout 60 "$BATS_TEST_TMPDIR/slow.md" >/dev/null 2>&1 &
@@ -296,5 +295,27 @@ PY
   wait "$pid" 2>/dev/null || true
   for _ in $(seq 1 100); do [ "$(nvims)" = "$before_nvims" ] && break; sleep 0.05; done
   [ "$(nvims)" = "$before_nvims" ] || { echo "Neovim left: $(nvims)"; return 1; }
-  run_dirs_removed "$before_dirs"
+  run_dirs_removed "" "$pid"
+}
+
+@test "a Neovim that nvcat did not register, as the server the pager's starts, does not bring the run directory back" {
+  run timeout 30 python3 - "$ROOT" <<'PY'
+import os, subprocess, sys, tempfile, time
+sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvcat_cli.CLEANUP_GRACE = 0.5
+directory = tempfile.mkdtemp(prefix="nvcat-test.")
+late = "import os, sys, time; time.sleep(1.5); os.makedirs(sys.argv[1], exist_ok=True); time.sleep(60)"
+process = subprocess.Popen([sys.executable, "-c", late, directory], cwd=directory)
+other = subprocess.Popen(["sleep", "60"], cwd="/")
+read_end, write_end = os.pipe()
+os.write(write_end, f"{directory}\n".encode())
+os.close(write_end)
+nvcat_cli.cleanup_child(read_end)
+status = process.wait(5)
+time.sleep(1.5)
+print(status, os.path.exists(directory), other.poll())
+other.kill()
+PY
+  [ "$output" = '-9 False None' ] || { echo "$output"; return 1; }
 }
