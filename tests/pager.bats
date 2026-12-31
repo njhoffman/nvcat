@@ -458,6 +458,39 @@ LUA
   [ "$status" -eq 1 ] && [[ $stderr == *'scrollbar must be true or false'* ]]
 }
 
+@test "gx opens the link at the cursor once, outside the sandbox with the user's environment; other schemes stay closed" {
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  export OPENED=$BATS_TEST_TMPDIR/opened XDG_CONFIG_HOME=$BATS_TEST_TMPDIR/xdg
+  printf '#!/bin/sh\necho "$# $1 $XDG_CONFIG_HOME" >> "$OPENED"\nsleep 1\n' > "$BATS_TEST_TMPDIR/bin/xdg-open"
+  chmod +x "$BATS_TEST_TMPDIR/bin/xdg-open"
+  PATH=$BATS_TEST_TMPDIR/bin:$PATH
+  { cat "$DOCUMENT"; printf '\n[named](https://example.com/a?b=1&c=$(id)) LINK_ONE\n\nftp://example.com/LINK_TWO\n'; } > "$BATS_TEST_TMPDIR/links.md"
+  steps='[["G", "LINK_TWO"], ["gx", "not a link that gx may open"], ["2k0l", null], ["gx", "opening https://example.com"], ["q", null]]'
+  opened() {
+    for _ in $(seq 1 100); do [ -s "$OPENED" ] && break; sleep 0.05; done
+    [ "$(cat "$OPENED")" = "1 https://example.com/a?b=1&c=\$(id) $XDG_CONFIG_HOME" ] || { cat "$OPENED"; return 1; }
+    rm "$OPENED"
+  }
+  PAGER_STEPS=$steps session steps "$BATS_TEST_TMPDIR/links.md" --paging=always
+  opened
+  PAGER_STEPS=$steps STDIN_FILE=$BATS_TEST_TMPDIR/links.md session steps - --paging=always
+  opened
+  # As the second of several files.
+  PAGER_STEPS='[["L", null], '${steps#[} session steps "$BATS_TEST_TMPDIR/links.md" "$DOCUMENT" --paging=always
+  opened
+}
+
+@test "a link from the pager's sandbox is checked again before it is opened" {
+  run python3 -c '
+import sys; sys.path.insert(0, sys.argv[1])
+import nvcat_cli
+nvcat_cli.shutil.which = lambda name: name
+nvcat_cli.subprocess.Popen = lambda command, **_: print(*command)
+for url in ["https://a.b/c", "file:///etc/passwd", "--help", "https://a\x1b]0;x", ""]:
+  nvcat_cli.open_link(url, ["https"])' "$ROOT"
+  [ "$output" = 'xdg-open https://a.b/c' ] || { echo "$output"; return 1; }
+}
+
 @test "a yank goes to the clipboard, unless it names a register" {
   cat > "$BATS_TEST_TMPDIR/init.lua" <<'LUA'
 return { apply = function()

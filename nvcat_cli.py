@@ -1044,13 +1044,49 @@ def require_nvim_version(executable):
 
 # Exit statuses of the nvim pager: Ctrl-o (print the document instead) and Ctrl-e (edit the file).
 PAGER_PRINT, PAGER_EDIT, PAGER_PRINT_SHOWN = 100, 101, 102  # Ctrl-o, Ctrl-e, and :w with several files.
-REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the view Ctrl-e leaves.
+REPORT = None  # In a pager's process under edit_loop(): the pipe that takes the links gx opens and the view Ctrl-e leaves, a JSON line each.
+OPENERS = ["xdg-open", "wslview"]  # What opens a link, the first that is installed, as Neovim's vim.ui.open() has them.
 
 
 def pager_document(name, path, filetype, syntax, file=True):
   """A document for page_nvim(). name: what the status line shows; file: whether path is the user's file, which Alt-f can
   follow and Ctrl-e edit, and not a copy of stdin."""
   return {"name": str(name), "path": str(path), "filetype": filetype, "syntax": syntax, "file": file}
+
+
+def report(kind, value):
+  """Tell edit_loop() something, from a pager's process."""
+  with open(REPORT, "wb", closefd=False) as pipe:
+    pipe.write(json.dumps({kind: value}).encode() + b"\n")
+
+
+def forward_links(path, pid):
+  """Report each line written to the named pipe at path, until the process has exited."""
+  pipe = os.open(path, os.O_RDWR | os.O_NONBLOCK)  # For writing too: Neovim's open need not wait, and its close is no end of file.
+  pidfd = os.pidfd_open(pid)
+  try:
+    pending = b""
+    while True:
+      readable = select.select([pipe, pidfd], [], [])[0]
+      if pipe in readable:
+        *lines, pending = (pending + os.read(pipe, 4096)).split(b"\n")
+        for line in lines:
+          report("open", line.decode(errors="replace"))
+      elif pidfd in readable:
+        return
+  finally:
+    os.close(pidfd)
+    os.close(pipe)
+
+
+def open_link(url, schemes):
+  """Open a link that gx reported, with the user's own environment and rights. It comes from the sandbox, so check it again."""
+  target = link_target(url, schemes)
+  opener = next(filter(None, map(shutil.which, OPENERS)), None)
+  if target and opener:
+    with contextlib.suppress(OSError):  # In a session of its own: a browser it starts outlives the pager and its terminal.
+      subprocess.Popen([opener, target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       start_new_session=True)
 
 
 def page_nvim(executable, paths, temporary, documents, follow=False, view=None, display=None):
@@ -1060,8 +1096,13 @@ def page_nvim(executable, paths, temporary, documents, follow=False, view=None, 
   require_nvim_version(executable)
   env = isolated_environment(temporary)
   view_file = Path(temporary) / "view.json"
+  links = None  # A named pipe: Neovim starts a process of its own to run in, which inherits no descriptor.
+  if REPORT is not None and any(map(shutil.which, OPENERS)):
+    links = Path(temporary) / "links"
+    os.mkfifo(links)
   env["NVCAT_SESSION"] = json.dumps({"paths": paths, "documents": documents, "follow": follow, "view": view, "display": display,
-                                     "edit": str(view_file) if REPORT is not None else None})
+                                     "edit": str(view_file) if REPORT is not None else None,
+                                     "links": str(links) if links else None})
   command = nvim_command(executable, "-c", "lua nvcat.pager(vim.json.decode(vim.env.NVCAT_SESSION))")
   # Keys come from the terminal even when the document came from stdin.
   keyboard = None if sys.stdin.isatty() else open("/dev/tty", "rb")
@@ -1071,10 +1112,11 @@ def page_nvim(executable, paths, temporary, documents, follow=False, view=None, 
   try:
     process = subprocess.Popen(command, cwd=temporary, env=env, stdin=keyboard)
     register_child(process.pid)
+    if links:
+      forward_links(links, process.pid)
     status = process.wait()
     if status in (PAGER_EDIT, PAGER_PRINT_SHOWN) and REPORT is not None:
-      with open(REPORT, "wb") as report:
-        report.write(view_file.read_bytes())
+      report("view", json.loads(view_file.read_bytes()))
     return status
   finally:
     signal.signal(signal.SIGINT, previous)
@@ -1335,8 +1377,8 @@ def pager_display(args, settings):
 
 def edit_loop(args, settings, paths):
   """Page the files in a child process; when its pager exits for Ctrl-e, open the file shown in the editor at the pager's
-  line, then page them again where they were. The editor must be able to save, and a process gives up writing outside its
-  run's directory for good (restrict_writes), so this one stays outside. Returns the exit status; in a child, None."""
+  line, then page them again where they were. Meanwhile, open the links it reports for gx. The editor must be able to save, and
+  a browser to run, and a process gives up writing outside its run's directory for good (restrict_writes), so this one stays outside. Returns the exit status; in a child, None."""
   global REPORT
   editor = command_line(settings["editor"] or "") or [settings["nvim"]]
   while True:
@@ -1350,8 +1392,13 @@ def edit_loop(args, settings, paths):
         REPORT = write_end
         return None
       os.close(write_end)
-      with open(read_end, "rb") as report:
-        view = report.read()  # End of file when the child exits.
+      view = None
+      with open(read_end, "rb") as reports:
+        for line in reports:  # End of file when the child exits.
+          message = json.loads(line)
+          view = message.get("view", view)
+          if "open" in message:
+            open_link(message["open"], settings["link_schemes"] or config.DEFAULT_LINK_SCHEMES)
       code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
       child = None
     except (KeyboardInterrupt, Cancelled):
@@ -1360,7 +1407,6 @@ def edit_loop(args, settings, paths):
           os.kill(child, signal.SIGTERM)
           os.waitpid(child, 0)  # It stops its Neovim first.
       raise
-    view = json.loads(view) if view else None
     if code != PAGER_EDIT or not view:
       args.timings = None  # The child reported them.
       args.view = view
@@ -1472,8 +1518,8 @@ def run(args, timings):
   start = timings.since("config", start)
   pipe = is_pipe(args.file)
   stdin = pipe or str(args.file) == "-"
-  # The nvim pager's Ctrl-e edits a file: this process stays able to start the editor, and a child pages.
-  if (pager == "nvim" and not stdin and sys.stdout.isatty() and REPORT is None
+  # The nvim pager's Ctrl-e edits a file and its gx opens a link: this process stays able to start those, and a child pages.
+  if (pager == "nvim" and sys.stdout.isatty() and REPORT is None
       and (args.follow or wants_pager(args.paging, all_rows))):
     status = edit_loop(args, settings, [args.file])
     if status is not None:

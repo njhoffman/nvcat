@@ -6,6 +6,18 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-31
+
+### Added
+
+- `gx` in the pager opens the link at the cursor in your browser, also in a document from stdin, for links whose scheme is in `link_schemes`
+  (`http`, `https` and `mailto` by default). `Ctrl-/` lists it.
+
+### Fixed
+
+- `gx` no longer starts the browser inside the pager's sandbox, with an empty temporary profile and no write access, and no longer opens
+  files or other schemes.
+
 ## [0.55.3] - 2026-12-31
 
 ### Changed

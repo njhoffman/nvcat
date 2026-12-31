@@ -315,7 +315,7 @@ end
 -- Keys of Neovim's own worth knowing in a pager.
 local NEOVIM_KEYS = {
   { "gg G", "Top, end" }, { "/ ? n N", "Search, next, previous" }, { "v V y", "Select, copy to the clipboard" },
-  { "ma 'a", "Set mark a, go to it" },
+  { "ma 'a", "Set mark a, go to it" }, { "gx", "Open the link at the cursor" },
 }
 
 -- Ctrl-/: a window that lists the keys, from {nvcat, pager_init}, each {keys, text}. It closes with those keys, q or Esc.

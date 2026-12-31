@@ -397,29 +397,29 @@ local function uses(fn, names)
   end
 end
 
+-- A link's url as it may leave nvcat, or nil when it may not. As link_target() in nvcat_cli.py: no control bytes, no Markdown
+-- <angle brackets>, the rest percent-encoded, and of a scheme in schemes.
+local function link_target(url, schemes)
+  if url:find("[%c\127]") or url:find("\194[\128-\159]") then
+    return nil
+  end
+  url = (url:match("^<(.*)>$") or url):gsub("[^\33-\126]", function(byte)
+    return ("%%%02X"):format(byte:byte())
+  end)
+  local scheme = url:match("^(%a[%w+.-]*):")
+  local permitted = vim.list_contains(schemes, "all") or (scheme and vim.list_contains(schemes, scheme:lower()))
+  return permitted and url ~= "" and url or nil
+end
+
 -- The highlighter's link url comes from the document, and one with a control byte (or invalid UTF-8) is not safe to
 -- send to a terminal. Printed output filters them in nvcat_cli.py; for the pager, which Neovim draws, drop them where
 -- the highlighter hands them over.
 function M.filter_link_urls(schemes)
-  local allowed = {}
-  for _, scheme in ipairs(schemes or {}) do
-    allowed[scheme] = true
-  end
   local set_extmark = vim.api.nvim_buf_set_extmark
   vim.api.nvim_buf_set_extmark = function(buf, ns, row, col, opts)
     local url = opts.url
     if url then
-      if url:find("[%c\127]") or url:find("\194[\128-\159]") or vim.fn.iconv(url, "utf-8", "utf-8") == "" then
-        opts.url = nil
-      else
-        -- As link_target() in nvcat_cli.py: no Markdown <angle brackets>, the rest percent-encoded.
-        url = (url:match("^<(.*)>$") or url):gsub("[^\33-\126]", function(byte)
-          return ("%%%02X"):format(byte:byte())
-        end)
-        local scheme = url:match("^(%a[%w+.-]*):")
-        local permitted = allowed.all or (scheme and allowed[scheme:lower()])
-        opts.url = permitted and url ~= "" and url or nil
-      end
+      opts.url = vim.fn.iconv(url, "utf-8", "utf-8") ~= "" and link_target(url, schemes or {}) or nil
     end
     return set_extmark(buf, ns, row, col, opts)
   end
@@ -1067,8 +1067,42 @@ local function set_buffer_keys(keys)
   end
 end
 
+-- gx: Neovim's own finds the link and calls vim.ui.open(), but a browser started from here would run in nvcat's sandbox, with
+-- its temporary XDG directories. So write the url to the pipe that nvcat's process outside the sandbox reads (edit_loop()).
+local function open_links(pipe, schemes)
+  local opened = {} -- By this gx, which can find one link twice.
+  local function say(text)
+    local room = vim.o.columns - 12 -- 'showcmd' takes the rest; a longer message would wait for a key.
+    if vim.fn.strdisplaywidth(text) > room then
+      text = vim.fn.strcharpart(text, 0, room - 1) .. "…"
+    end
+    vim.api.nvim_echo({ { text } }, false, {})
+  end
+  vim.ui.open = function(url)
+    local target = link_target(url, schemes)
+    if not target then
+      if not next(opened) then
+        say("nvcat: not a link that gx may open (link_schemes): " .. url:gsub("[%c\127-\255]", "?"))
+      end
+    elseif not opened[target] then
+      if not next(opened) then
+        vim.schedule(function() opened = {} end)
+      end
+      opened[target] = true
+      local descriptor = pipe and vim.uv.fs_open(pipe, "w", 0)
+      if descriptor then
+        vim.uv.fs_write(descriptor, target .. "\n")
+        vim.uv.fs_close(descriptor)
+        say("nvcat: opening " .. target)
+      else
+        say("nvcat: xdg-open is not installed")
+      end
+    end
+  end
+end
+
 -- Built-in pager: the documents in this Neovim, attached to the user's terminal. session, from nvcat's page_nvim():
--- {paths, documents, follow, view, display, edit}. Keys follow less where Neovim's own would edit the buffer.
+-- {paths, documents, follow, view, display, edit, links}. Keys follow less where Neovim's own would edit the buffer.
 function M.pager(session)
   vim.o.shortmess = vim.o.shortmess .. "IF"
   -- The cursor stays in the middle of the screen, so that scrolling moves the text in both directions at once.
@@ -1164,6 +1198,7 @@ function M.pager(session)
       end
     end,
   })
+  open_links(session.links ~= vim.NIL and session.links or nil, session.paths.link_schemes)
   -- After the keys, so that its mappings win. It is the user's code: a failure must not cost them the document.
   local init_error
   if session.paths.pager_init then

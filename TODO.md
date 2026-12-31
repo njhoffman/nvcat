@@ -131,11 +131,12 @@ Reviewed: 2026-12-31
   reload the file now shown when the other one changes. Set a `stopped` flag in `stop()` and check it in `reload()`, `watch()` and the
   timer. The headless reproduction makes a test that fails every time.
   Done in 0.55.3: a `stopped` flag.
-- [ ] **`gx` opens the browser inside the sandbox.** (p2) [bug] (added 2026-12-31) Neovim's default `gx` works in the pager, but what it starts inherits Landlock and nvcat's temporary
+- [x] **`gx` opens the browser inside the sandbox.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 11:36) Neovim's default `gx` works in the pager, but what it starts inherits Landlock and nvcat's temporary
   XDG directories. Reproduced with a stand-in `xdg-open`: `XDG_CONFIG_HOME` was `/tmp/nvcat-PID-*/config` and `$HOME` was not writable. A
   browser not yet running would start with an empty profile or fail, and its files go when the pager quits. Hand the URL to the
   process outside the sandbox, as `Ctrl-e` does (`edit_loop()`), without quitting the pager; apply `link_schemes`; list the key under
   `Ctrl-/`. Until then, map `gx` to a message.
+  Done in 0.56.0: the url goes through a named pipe in the run directory to `edit_loop()`, which checks it again (`open_link()`).
 - [ ] **Several files: a binary or oversized one opens as raw text.** (p3) [bug] (added 2026-12-31) For one file `run()` sends binary input and anything over 10 MiB to bat; `several()` checks
   neither before the pager. Reproduced: `nvcat --paging=always doc.md bin.dat`, then `L`, shows the ELF bytes. Show a one-line notice in that buffer instead.
 - [ ] **A document exactly as tall as the terminal loses its first row.** (p3) [bug] (added 2026-12-31) From the code, not reproduced: `run()` prints when `total_height <= lines`, and

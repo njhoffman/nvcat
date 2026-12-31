@@ -383,7 +383,8 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   the same keys, `q` or `Esc` close it. Keys that would edit
   the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. `Ctrl-o` and `:w` quit and print the document, as `--cat`
   would. `Ctrl-e` opens the file in your editor at the cursor's line (the `editor` config key, by default the `nvim`
-  one), and when the editor quits the pager shows the saved file where it was; a document from stdin cannot be edited. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
+  one), and when the editor quits the pager shows the saved file where it was; a document from stdin cannot be edited. `gx` opens the link at
+  the cursor in your browser (`xdg-open`), when its scheme is one of `link_schemes`. The `pager_init` config key names a Lua file whose `apply()` runs after those keys are set, for
   smooth scrolling or keys of your own (see [examples/pager-init.lua](examples/pager-init.lua)). `--columns` does not apply: the pager uses the terminal's width. In auto mode,
   nvcat first renders one screen to measure the document, so a short document is printed instead of
   opening the pager. When stdout is not a terminal, `--paging=always` prints.
