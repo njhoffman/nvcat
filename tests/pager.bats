@@ -318,6 +318,13 @@ LUA
   [ "$(sha1sum < "$DOCUMENT")" = "$(cd "$BATS_TEST_TMPDIR" && sha1sum < pager.md)" ]
 }
 
+@test "a g that waits long for its second key still edits nothing" {
+  # Past Neovim's 'timeoutlen' of a second, gu was no longer the mapping to nothing but the command, which took the q as well.
+  slow='["", null], ["", null], ["", null]'
+  PAGER_STEPS="[[\"g\", null], $slow, [\"u\", null], [\"q\", null]]" PAGER_ABSENT="E21" \
+    session steps "$DOCUMENT" --paging=always
+}
+
 @test "Alt-Shift-{ quits" {
   PAGER_STEPS='[["\u001b{", null]]' session steps "$DOCUMENT" --paging=always
 }

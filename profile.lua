@@ -1366,6 +1366,9 @@ function M.pager(session)
   vim.o.shortmess = vim.o.shortmess .. "IF"
   -- The cursor stays in the middle of the screen, so that scrolling moves the text in both directions at once.
   vim.o.scrolloff = 999
+  -- A g waits for the key after it, as it does without mappings: after 'timeoutlen', gu would be the command that edits, not the mapping
+  -- to nothing. Escape sequences have a time of their own, 'ttimeoutlen'.
+  vim.o.timeout = false
   M.following = session.follow -- Read by M.setup: --follow keeps asynchronous parsing.
   M.setup(nil, session.paths)
   local view = session.view ~= vim.NIL and session.view or nil

@@ -109,6 +109,7 @@ for output, expected in [(b'\x1b[1mone\n\x1b[1mtwo\n', b'\x1b[1mone\n\x1b]8;;\x1
 }
 
 @test "--pace on a terminal takes the time the text needs, prints what --paging=never prints, and opens no pager" {
+  export NVCAT_BACKGROUND=dark  # This terminal does not answer a question for its own, which takes half a second.
   session --paging=never --columns 80 "$DOCUMENT"
   plain=$(field 'r["output"]')
   [ "$(field 'r["status"]')" = 0 ]

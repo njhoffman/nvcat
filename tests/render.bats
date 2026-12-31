@@ -250,6 +250,7 @@ PY
 
 @test "table rows without a first or a last pipe are drawn as with them" {
   # Each table with all its pipes, and the same with outer ones left out: every character, and the color of each but a space.
+  # No spare spaces in the last column: before a pipe they widen it, unless the config trims cells, and without one they are no part of it.
   visible() {
     python3 -c 'import re, sys
 for line in sys.stdin.read().split("\n"):
@@ -266,7 +267,7 @@ for line in sys.stdin.read().split("\n"):
 | name | **note** | n |
 |:-----|:--------:|--:|
 | one  | `code` x | 1 |
-| two  | [l](u) 日本 |  22 |
+| two  |  [l](u) 日本 | 22 |
 
 > | a | b |
 > |---|---|

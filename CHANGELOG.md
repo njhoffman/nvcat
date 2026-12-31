@@ -6,6 +6,16 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.1] - 2026-12-31
+
+### Fixed
+
+- Without a theme, keys typed before nvcat had started were lost, as a `q` for less, while it asked the terminal for its background. It now
+  asks only when nothing was typed, once for several files, and not at all without color.
+- A file whose `--filetype` bat 0.26 does not know is printed when it falls back to bat, instead of failing.
+- In the pager, a `g` followed by another key after more than a second no longer starts one of Neovim's editing commands.
+- `--check` no longer lists notebooks under regex syntax.
+
 ## [0.58.0] - 2026-12-31
 
 ### Added

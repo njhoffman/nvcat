@@ -137,11 +137,11 @@ PY
 
 @test "R Markdown, Quarto and MDX files render as Markdown, their fences in the language's colors" {
   for name in a.qmd a.Rmd a.mdx; do
-    printf '# Head\n\n**bold**\n\n```{python}\ndef f(): return "s"\n```\n' > $name
+    printf '# Head\n\n**bold**\n\n```{lua}\nlocal function f() return "s" end\n```\n' > $name
     "$NVCAT" --paging=never --columns 40 --timings-json $name 2> timings > out
     grep -q '"engine": "render-markdown"' timings
     ! plain < out | grep -q '\*\*'
-    [ "$(grep 'def' out | grep -o '38;2;[0-9;]*' | sort -u | wc -l)" -ge 3 ]
+    [ "$(grep 'function' out | grep -o '38;2;[0-9;]*' | sort -u | wc -l)" -ge 3 ]
     [ "$("$ROOT/nvcat-dispatch" --print $name)" = markdown ]
   done
 }
@@ -247,4 +247,16 @@ for message in ('{"stats": true}', '{"quit": true}'):
 PY
 )
   [ "$served" -eq "${#cases[@]}" ]
+}
+
+@test "the terminal is asked for its background once, also for several files, and not without color or with keys typed ahead" {
+  export NVCAT_CONFIG=/nonexistent
+  printf 'a\n' > a.txt
+  # An input that stays open: its end would arrive as a typed Ctrl-D.
+  questions() { timeout 30 script -qec "$1" /dev/null < <(sleep 5) | grep -o ']11;?' | wc -l; }
+  [ "$(questions "'$NVCAT' -c a.txt a.txt a.txt")" -eq 1 ]
+  [ "$(questions "'$NVCAT' -c --color never a.txt a.txt")" -eq 0 ]
+  # What was typed is there for what reads the terminal next.
+  run bash -c "printf 'typed\n' | timeout 30 script -qec \"sleep 0.5; '$NVCAT' -c a.txt; read -r line; echo got=\\\$line\" /dev/null"
+  [[ $output == *got=typed* && $output != *']11;?'* ]] || { echo "$output"; return 1; }
 }

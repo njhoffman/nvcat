@@ -127,7 +127,7 @@ class Worker:
     # As in a preview: use_color() and hyperlinks() read these, and they differ per request only in value.
     os.environ.update(FZF_PREVIEW_COLUMNS=str(COLUMNS), FZF_PREVIEW_LINES=str(LINES))
     settings = config.load()[0]
-    settings["background"] = nvcat.background(settings)
+    settings["background"] = nvcat.background(settings, color=False)  # It has no terminal to ask.
     color = nvcat.use_color(settings["color"])
     links = color and nvcat.hyperlinks(settings["hyperlinks"], nvcat.resolve_pager(settings["pager"]), "auto", False)
     if links:

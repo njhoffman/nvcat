@@ -896,6 +896,11 @@ def readable_notebook(filetype, path, target, raw=False):
   return {"filetype": "json", "lang": "json"}, path
 
 
+def bat_knows(language):
+  """Whether bat has a language. It has to color some text: else bat 0.26 accepts any name."""
+  return not subprocess.run(["bat", f"--language={language}", "--color=always", "--paging=never"], input=b"x\n", capture_output=True).returncode
+
+
 def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, named=False, rest=None, depth="24bit",
                  number=False, highlight=None):
   """Yield bat's rendering of path in whole lines, as it comes, without the file's own escape sequences; with height, only the
@@ -915,7 +920,7 @@ def fallback_bat(path, width, filetype, start_line=1, height=None, color=True, n
     command.append("--theme=ansi")
   if filetype == "markdown":
     command.append("--language=markdown")
-  elif named and filetype and not subprocess.run(["bat", f"--language={filetype}", "--", os.devnull], capture_output=True).returncode:
+  elif named and filetype and bat_knows(filetype):
     command.append(f"--language={filetype}")
   if height:
     command.append(f"--line-range={start_line}:{start_line + height - 1}")
@@ -1750,6 +1755,8 @@ def terminal_background(seconds=0.5):
     before = termios.tcgetattr(terminal)
     try:
       tty.setcbreak(terminal, termios.TCSADRAIN)
+      if select.select([terminal], [], [], 0)[0]:
+        return None  # Keys typed ahead, for the pager: reading the answer would take them.
       # The second question is one that every terminal answers, so that one without an answer to the first costs no wait.
       os.write(terminal, b"\x1b]11;?\x1b\\\x1b[c")
       answer, deadline = b"", time.monotonic() + seconds
@@ -1770,17 +1777,17 @@ def terminal_background(seconds=0.5):
   return "light" if 0.299 * red + 0.587 * green + 0.114 * blue > 0.5 else "dark"
 
 
-BACKGROUND = None  # What the terminal said, for the processes forked after it did.
+BACKGROUND = None  # What the terminal said, "" for nothing: asked once, also for the processes forked after it.
 
 
-def background(settings):
+def background(settings, color):
   """The background setting, with auto resolved: the terminal's, where the output goes to one, then COLORFGBG's, then dark. A theme file
-  sets its own colors, so with one auto asks nothing and changes nothing."""
+  sets its own colors, so with one auto asks nothing and changes nothing. Without color there is nothing to ask for."""
   global BACKGROUND
   if settings["background"] not in (None, "auto") or settings["theme"]:
     return settings["background"]
-  if BACKGROUND is None and sys.stdout.isatty():
-    BACKGROUND = terminal_background()
+  if BACKGROUND is None and color and sys.stdout.isatty():
+    BACKGROUND = terminal_background() or ""
   # "foreground;background", numbers of the 16 colors, as rxvt and Konsole set it.
   number = os.environ.get("COLORFGBG", "").rpartition(";")[2]
   return BACKGROUND or ("light" if number in ("7", "9", "10", "11", "12", "13", "14", "15") else "dark")
@@ -1796,7 +1803,7 @@ def load_settings(args):
     raise PreviewError(str(error)) from error
   if args.nvim:
     settings["nvim"] = args.nvim
-  settings["background"] = background(settings)
+  settings["background"] = background(settings, use_color(args.color or settings["color"]))
   return settings
 
 
