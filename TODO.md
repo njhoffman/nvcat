@@ -51,9 +51,6 @@ Reviewed: 2026-12-31
 
 ## Performance
 
-- [ ] **cuda query compilation.** (p3) [perf] (added 2026-10-31) `vim.treesitter.start` takes ~245 ms of cuda's ~300 ms (inherited
-  cpp/c queries; 2026-11-03, was ~390 ms) against ~130 ms total with `--syntax regex`. Consider a per-filetype `syntax` key in filetypes.json, or
-  a trimmed query.
 - [x] **The bat fallback reads all of the output before printing any.** (p2) [perf] (added 2026-12-31) (done 2026-12-31 12:07) `fallback_bat()` in `nvcat_cli.py` captures bat's whole output and filters
   it in memory. Measured on a 150 MiB log: nothing printed after 60 s, 450 MiB in Python, and the same with `| head -1`. The files that
   take this path are the large ones. Filter and write in chunks (hold back an incomplete sequence at a chunk's end), and stop bat when
@@ -100,9 +97,10 @@ Reviewed: 2026-12-31
 - [x] **Test on Neovim 0.12.7 and 0.13.0.** (p2) [test] (added 2026-12-31) (done 2026-12-31 04:34) Both are out, 0.13.0 as the latest release, but CI and
   `tests/nvim-versions` pin 0.11.7 and 0.12.6. Add their digests, the CI matrix entries and the README's list.
   Done in 0.55.0: pinned, in the CI matrix and the README; the suite passes on 0.11.7, 0.12.6, 0.12.7 and 0.13.0.
-- [ ] **The yank color test can miss the pulse's first color.** (p3) [test] (added 2026-12-31) "a yank pulses in NvcatYank's color" failed
+- [x] **The yank color test can miss the pulse's first color.** (p3) [test] (added 2026-12-31) (done 2026-12-31 14:14) "a yank pulses in NvcatYank's color" failed
   once on Neovim 0.12.6 on a quiet machine, waiting for the exact first color, and then passed 15 of 15. Probably the first fade step came
   before the first redraw; if so, the test should accept any of the early steps.
+  Done in 0.57.1, in nvcat: the pulse draws its first color itself. Reproduced with a pause after the yank.
 - [x] **Two stale statements in the README's limits.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 04:04) The end of README.md says "there is no
   persistent worker" (`NVCAT_WORKER=1` starts one) and "Released-Neovim compatibility remains unverified" (CI tests
   v0.11.7 and v0.12.6).
@@ -194,5 +192,5 @@ Reviewed: 2026-12-31
   nvcat. render-markdown can draw all three: load them with the Markdown parser, keeping `{r}` fences colored as R. `.ipynb` goes to bat as JSON;
   turning its cells into Markdown is a larger step (outputs, images), to decide on its own.
   Done in 0.57.0. `.qmd`, `.Rmd`, `.smd` and `.mdx`; notebooks are an item of their own, below.
-- [ ] **Render Jupyter notebooks.** (p3) [feature] (added 2026-12-31) `.ipynb` is JSON: nvcat would convert its cells to Markdown with
+- [~] **Render Jupyter notebooks.** (p3) [feature] (added 2026-12-31) `.ipynb` is JSON: nvcat would convert its cells to Markdown with
   fenced code and text outputs first. Split from the `.qmd`, `.Rmd` and `.mdx` item.

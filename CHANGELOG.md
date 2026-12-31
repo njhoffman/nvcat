@@ -6,6 +6,14 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-31
+
+### Fixed
+
+- A file prints with the same colors every time. Where two injected languages color the same text, as doxygen and comment do in some C++
+  comments, which one won was up to chance.
+- A yank's flash in the pager starts with its full color also when Neovim is busy.
+
 ## [0.57.0] - 2026-12-31
 
 ### Added
