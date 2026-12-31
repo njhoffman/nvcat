@@ -23,11 +23,12 @@ Reviewed: 2026-12-31
   `filetypes.bat.json` with `write_text`, so a preview, or a second test run in the same checkout (setup_suite regenerates
   both), can read a truncated file. Write a temporary file beside each and `os.replace` it.
   Done in 0.54.1.
-- [ ] **The worker prints nothing when `FZF_PREVIEW_LINES` is 0.** (p2) [bug] (added 2026-12-31) Reproduced: 80 columns, 0 lines, an 80-line Lua file:
+- [x] **The worker prints nothing when `FZF_PREVIEW_LINES` is 0.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 10:55) Reproduced: 80 columns, 0 lines, an 80-line Lua file:
   0 rows from the worker, 80 without it. `run()` in `nvcat_cli.py` reads 0 as unset (a complete document); `preview()` in
   `nvcat_client.py` passes it on as a viewport of 0 rows. The client also skips `run()`'s fitting of the size to 10-500 columns and 1,000
   rows. At 80x1500 the worker timed the client out (`cancelled` in its stats) and nvcat rendered alone. Fit the size in one place for
   both, or leave sizes out of range to nvcat, and add these sizes to the byte-identity tests in `tests/worker.bats`.
+  Done in 0.55.3: the client leaves sizes outside 12-500 columns and 1-1,000 rows to nvcat.
 - [ ] **The worker ignores a relative `NVCAT_CONFIG`.** (p3) [bug] (added 2026-12-31) Reproduced: with `NVCAT_CONFIG=rel.toml` (`color = "never"`) plain nvcat prints
   no color and the worker prints it, as it runs in `/` and finds no such file. Relative `NVCAT_THEME` and the other path keys should have the
   same problem. `client_variable()` also leaves out `PATH`, which picks the default `nvim`. Send the client's directory and resolve
@@ -57,10 +58,11 @@ Reviewed: 2026-12-31
   it in memory. Measured on a 150 MiB log: nothing printed after 60 s, 450 MiB in Python, and the same with `| head -1`. The files that
   take this path are the large ones. Filter and write in chunks (hold back an incomplete sequence at a chunk's end), and stop bat when
   the reader has gone. Also, stdin is copied to `/tmp` without a limit before any of this, so endless input fills it.
-- [ ] **An error in render-markdown waits out the whole budget.** (p2) [bug] (added 2026-12-31) When its render callback raises, `on.render` never fires and nvcat waits until
+- [x] **An error in render-markdown waits out the whole budget.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 10:55) When its render callback raises, `on.render` never fires and nvcat waits until
   `--budget` (5 s) or `--timeout` (8 s), then blames the budget. Reproduced at `--columns` 18 to 20 with the table of
   render-markdown#735 ("table unit exceeds column width"). `Renderer.pump()` already has the error in `self.errors`: once one has come and
   no frame follows shortly, fall back at once and name it. This matters for any future bug of the plugin's, not only that one.
+  Done in 0.55.3 (`Renderer.check_errors()`): any error Neovim reports goes to bat at once, with its text; 0.2 s for that table.
 - [ ] **Several printed files start a Neovim each, one after another.** (p3) [perf] (added 2026-12-31) `each_file()` forks per file: 1.10 s for eight one-line Markdown files
   against 0.21 s for one (one run each). Render them in one Neovim, as the worker does between documents (`reused`, `nvcat.reset()`), or start the
   next while the current one prints. The sandbox allows one run directory per process, which one Neovim for all would satisfy.
@@ -103,10 +105,11 @@ Reviewed: 2026-12-31
   persistent worker" (`NVCAT_WORKER=1` starts one) and "Released-Neovim compatibility remains unverified" (CI tests
   v0.11.7 and v0.12.6).
   Done in 0.54.1.
-- [ ] **One invalid byte garbles every other non-ASCII character.** (p2) [bug] (added 2026-12-31) Reproduced: a UTF-8 file with a single `\xff` prints `cafÃ©` for `café` on every
+- [x] **One invalid byte garbles every other non-ASCII character.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 10:55) Reproduced: a UTF-8 file with a single `\xff` prints `cafÃ©` for `café` on every
   line, since 'fileencodings' falls through to latin1 for the whole file. Logs and cut-off files have such bytes. When the file is
   mostly valid UTF-8, open it with `++enc=utf-8` (Neovim then shows the bad byte as `<ff>`), and keep latin1 for files that are not UTF-8 at all.
   Cover the pager and `--follow`'s `:edit!` too.
+  Done in 0.55.3 (`mostly_utf8()` in profile.lua): read again as UTF-8 when it has more valid characters than bad bytes.
 - [ ] **Widths of 10 and 11 columns take 5 s and end in bat.** (p3) [bug] (added 2026-12-31) nvcat accepts 10-500 columns, but Neovim's smallest 'columns' is 12, so the grid
   asked for never comes. Reproduced: `--columns 10` and `11` fall back "over the budget", 12 renders. fzf previews under 12 columns are fitted
   to 10 and stall too. Render at 12 and cut the rows, as `MIN_GRID_ROWS` does for height, or make 12 the minimum.
@@ -122,11 +125,12 @@ Reviewed: 2026-12-31
 
 ## Pager keys and display
 
-- [ ] **Stopped following can go on for good.** (p2) [bug] (added 2026-12-31) In `M.follow` (`profile.lua`), a file event queues `reload(); watch()`. When `stop()` runs before that
+- [x] **Stopped following can go on for good.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 10:55) In `M.follow` (`profile.lua`), a file event queues `reload(); watch()`. When `stop()` runs before that
   callback does, `watch()` starts a new watcher that nothing stops. Reproduced headless with `M.follow` itself: after `stop()` another watcher started,
   later writes still triggered it, and `M.signature` was overwritten with the old file's. So on a busy log `Alt-f` may not stop, and `L`/`H` may
   reload the file now shown when the other one changes. Set a `stopped` flag in `stop()` and check it in `reload()`, `watch()` and the
   timer. The headless reproduction makes a test that fails every time.
+  Done in 0.55.3: a `stopped` flag.
 - [ ] **`gx` opens the browser inside the sandbox.** (p2) [bug] (added 2026-12-31) Neovim's default `gx` works in the pager, but what it starts inherits Landlock and nvcat's temporary
   XDG directories. Reproduced with a stand-in `xdg-open`: `XDG_CONFIG_HOME` was `/tmp/nvcat-PID-*/config` and `$HOME` was not writable. A
   browser not yet running would start with an empty profile or fail, and its files go when the pager quits. Hand the URL to the
@@ -143,9 +147,10 @@ Reviewed: 2026-12-31
 
 ## Portability and repeatable validation
 
-- [ ] **`~` in the `nvim` key is not expanded.** (p2) [bug] (added 2026-12-31) `config.example.toml` suggests `nvim = "~/.local/bin/nvim"`, which fails with "Neovim executable not found" although the
+- [x] **`~` in the `nvim` key is not expanded.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 10:55) `config.example.toml` suggests `nvim = "~/.local/bin/nvim"`, which fails with "Neovim executable not found" although the
   file exists (reproduced). `nvim` is a `string` key, and only `path` keys go through `expand()` in `config.py`. From the code, `editor` and `pager` have the same
   problem. Expand `~` and variables in the first word of each, and test the example file's own values.
+  Done in 0.55.3: `~` and variables, in the command's name of all three keys.
 - [ ] **Test against render-markdown v8.15.** (p2) [test] (added 2026-12-31) CI pins 8e87953 (v8.14.0-2); this machine runs v8.15.0-1, and the README still says "tested with v8.14.0-2" and mini.icons
   v0.18.0-5 (installed: -8). v8.15 adds grid tables and changes borders. Move the pins in `tests/ci-setup`, the README's table and the SYNTAX.md
   samples together, to a commit with 980585a (the fix for render-markdown#735) or the release after it. Consider running the nightly workflow

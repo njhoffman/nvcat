@@ -6,6 +6,22 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.55.3] - 2026-12-31
+
+### Changed
+
+- When render-markdown or another plugin fails on a document, nvcat shows it with bat at once and names the error. It used to wait
+  for `--budget` or `--timeout` (5 to 8 s) and blame that, or to exit with status 1 when the frame came all the same.
+
+### Fixed
+
+- A UTF-8 file with some bytes that are not UTF-8, as logs can have, no longer shows every other `é` as `Ã©`: only those bytes show, as
+  `<ff>`. Files that are latin1 throughout are read as before.
+- `Alt-f`, `L` and `H` in the pager stop following a file for good. A change just before could start it again, and reload the wrong
+  one of several files.
+- `~` and variables work in the `nvim`, `pager` and `editor` settings, as `config.example.toml` shows for `nvim`.
+- fzf previews from the worker with `FZF_PREVIEW_LINES=0` are no longer empty, and a size the worker cannot draw no longer makes it time out.
+
 ## [0.55.2] - 2026-12-31
 
 ### Added
