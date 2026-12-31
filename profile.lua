@@ -1234,6 +1234,33 @@ function M.pager(session)
   map("<M-w>", function()
     vim.wo.wrap = not vim.wo.wrap
   end, "Wrapping on or off")
+  -- Set window options, which Neovim keeps for each buffer that a window shows.
+  local function set_window(options)
+    local changed = vim.wo.number ~= options.number
+    for name, value in pairs(options) do
+      vim.wo[name] = value
+    end
+    if changed and M.rendered then -- Tables and full-width blocks fit the text's width, which has changed.
+      require("render-markdown.api").render({
+        buf = vim.api.nvim_get_current_buf(), win = vim.api.nvim_get_current_win(), event = "Pager",
+      })
+    end
+  end
+  -- Relative numbers, with the line's own at the cursor, in CursorLineNr. That color needs 'cursorline', here for the
+  -- number alone unless pager_init highlights the line.
+  local number_only = false
+  local function set_numbers(on)
+    local options = { number = on, relativenumber = on }
+    if on and not vim.wo.cursorline then
+      number_only, options.cursorline, options.cursorlineopt = true, true, "number"
+    elseif not on and number_only then
+      number_only, options.cursorline = false, false
+    end
+    set_window(options)
+  end
+  map("<M-n>", function()
+    set_numbers(not vim.wo.number)
+  end, "Line numbers on or off")
   -- The status line and scrollbar (pager_ui.lua), before pager_init so that it can change their colors.
   local display = session.display ~= vim.NIL and session.display or nil
   if display then
@@ -1310,6 +1337,9 @@ function M.pager(session)
   end
   if view then -- Back from Ctrl-e's editor: where the pager was.
     vim.wo.wrap = view.wrap
+    if view.numbers then
+      set_numbers(true)
+    end
     restore_view(view)
   end
   -- Ctrl-o: quit, and nvcat prints the document as --cat does.
@@ -1322,7 +1352,7 @@ function M.pager(session)
       views[i] = other.view or vim.NIL
     end
     vim.fn.writefile({ vim.json.encode(vim.tbl_extend("error", document.view, {
-      wrap = vim.wo.wrap, index = index, views = views,
+      wrap = vim.wo.wrap, numbers = vim.wo.number, index = index, views = views,
     })) }, session.edit)
   end
   -- :w: quit, and nvcat prints the document shown, as --cat does. An abbreviation, since Neovim refuses to write a
@@ -1412,7 +1442,10 @@ function M.pager(session)
     for _, field in ipairs(DOCUMENT_FIELDS) do
       document[field .. "_shown"] = M[field]
     end
-    local wrap = vim.wo.wrap -- A window has its options per buffer.
+    local options = {}
+    for _, name in ipairs({ "wrap", "number", "relativenumber", "cursorline", "cursorlineopt" }) do
+      options[name] = vim.wo[name]
+    end
     index = (index - 1 + step) % #documents + 1
     document = documents[index]
     if document.buf and vim.api.nvim_buf_is_valid(document.buf) then
@@ -1424,7 +1457,7 @@ function M.pager(session)
       open_document(document)
       set_buffer_keys(keys)
     end
-    vim.wo.wrap = wrap
+    set_window(options)
     if document.view then
       restore_view(document.view)
       if document.view.tail then

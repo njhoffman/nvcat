@@ -377,7 +377,8 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   motions, and yanking work (a yank goes to the clipboard, unless it names a register), and resizing the terminal re-wraps
   the text. There is no 1,000-row limit and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
   never revealed. Keys added on top of Neovim's: `q`, `Ctrl-d` and `Alt-Shift-{` quit, `space`/`f` and `b` page down/up, `u`
-  scrolls half a page up, `;` opens the command line as `:` does, `Esc` clears search highlights `Alt-w` turns wrapping off and on, `Alt-b` the scrollbar, and `Ctrl-/` or `Ctrl-Shift-/` (also `Alt-/`
+  scrolls half a page up, `;` opens the command line as `:` does, `Esc` clears search highlights `Alt-w` turns wrapping off and on, `Alt-n` line numbers (relative, with the
+  line's own at the cursor), `Alt-b` the scrollbar, and `Ctrl-/` or `Ctrl-Shift-/` (also `Alt-/`
   and `Alt-?`, which some terminals are set to send for them) lists the keys in a small window, with those of `pager_init`;
   the same keys, `q` or `Esc` close it. Keys that would edit
   the text (`i`, `a`, `o`, `x`, `d`, `p` and the rest) do nothing. `Ctrl-o` and `:w` quit and print the document, as `--cat`

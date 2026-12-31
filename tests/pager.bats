@@ -331,6 +331,41 @@ LUA
   PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["q", null]]' PAGER_ABSENT=░ session steps "$file" --paging=always --no-scrollbar
 }
 
+@test "Alt-n shows line numbers, relative but for the cursor's, in each of several files and after Ctrl-e, and hides them" {
+  cat > "$BATS_TEST_TMPDIR/numbers.lua" <<'LUA'
+return { apply = function()
+  vim.keymap.set("n", "K", function()
+    vim.api.nvim_echo({ { ("NUMBERS %s %s cursorline=%s width=%d"):format(vim.wo.number, vim.wo.relativenumber,
+      vim.wo.cursorlineopt, vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].textoff) } }, false, {})
+  end, { buffer = true })
+end }
+LUA
+  printf 'pager_init = "%s"\n' "$BATS_TEST_TMPDIR/numbers.lua" > "$NVCAT_CONFIG"
+  PAGER_STEPS='[["K", "NUMBERS false false"], ["\u001bn", null], ["K", "NUMBERS true true cursorline=number width=4"], ["\u001bn", null], ["K", "NUMBERS false false"], ["q", null]]' \
+    session steps "$DOCUMENT" --paging=always
+  printf 'one\n%.0s' {1..60} > "$BATS_TEST_TMPDIR/a.txt"; printf 'two\n%.0s' {1..60} > "$BATS_TEST_TMPDIR/b.txt"
+  printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/editor"; chmod +x "$BATS_TEST_TMPDIR/editor"
+  export NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2' NVCAT_EDITOR=$BATS_TEST_TMPDIR/editor
+  PAGER_STEPS='[["\u001bn", "  1 "], ["L", null], ["K", "NUMBERS true true"], ["\u0005", "file 2/2"], ["K", "NUMBERS true true"], ["H", null], ["K", "NUMBERS true true"], ["q", null]]' \
+    session steps "$BATS_TEST_TMPDIR/a.txt" "$BATS_TEST_TMPDIR/b.txt" --paging=always
+}
+
+@test "a cursorline that pager_init sets stays on in each of several files, with line numbers and without" {
+  cat > "$BATS_TEST_TMPDIR/line.lua" <<'LUA'
+return { apply = function()
+  vim.o.cursorline, vim.o.cursorlineopt = true, "both"
+  vim.keymap.set("n", "K", function()
+    vim.api.nvim_echo({ { ("LINE %s %s %s"):format(vim.wo.cursorline, vim.wo.cursorlineopt, vim.wo.number) } }, false, {})
+  end, { buffer = true })
+end }
+LUA
+  printf 'pager_init = "%s"\n' "$BATS_TEST_TMPDIR/line.lua" > "$NVCAT_CONFIG"
+  printf 'one\n%.0s' {1..60} > "$BATS_TEST_TMPDIR/a.txt"
+  export NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/2'
+  PAGER_STEPS='[["K", "LINE true both false"], ["\u001bn", null], ["K", "LINE true both true"], ["L", null], ["K", "LINE true both true"], ["\u001bn", null], ["K", "LINE true both false"], ["H", null], ["K", "LINE true both false"], ["q", null]]' \
+    session steps "$BATS_TEST_TMPDIR/a.txt" "$DOCUMENT" --paging=always
+}
+
 @test "Ctrl-/ lists the keys, with pager_init's, and closes with q; Alt-b hides and shows the scrollbar" {
   cat > "$BATS_TEST_TMPDIR/init.lua" <<'LUA'
 return { apply = function()
@@ -349,7 +384,7 @@ LUA
   several_init
   export NVCAT_NERD_FONT=0 PAGER_FIRST='file 1/3'
   # The status line keeps the file's position; and in the second file the list is the same.
-  PAGER_STEPS='[["L", "file 2/3"], ["\u001f", "Next file"], ["q", null], ["L", "file 3/3"], ["q", null]]' \
+  PAGER_STEPS='[["L", "file 2/3"], ["\u001f", "Quit and print all the files"], ["q", null], ["L", "file 3/3"], ["q", null]]' \
     session steps third.md "$DOCUMENT" second.toml
 }
 

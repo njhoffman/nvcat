@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-31
+
+### Added
+
+- `Alt-n` in the nvim pager shows and hides line numbers: relative ones, with the line's own number at the cursor. They
+  stay on from one file to the next, and after `Ctrl-e`.
+
 ## [0.53.1] - 2026-12-31
 
 ### Fixed

@@ -1004,7 +1004,7 @@ def pager_document(name, path, filetype, syntax, file=True):
 
 def page_nvim(executable, paths, temporary, documents, follow=False, view=None, display=None):
   """Open the documents (pager_document()) in a read-only Neovim on this terminal (q quits); return Neovim's exit status.
-  view: where to open ({line, top, wrap, tail, index, views}), as Ctrl-e left it. When the pager exits for Ctrl-e or :w, its
+  view: where to open ({line, top, wrap, numbers, tail, index, views}), as Ctrl-e left it. When the pager exits for Ctrl-e or :w, its
   view goes to REPORT. display: {statusline, scrollbar, wrap, nerd_font} for pager_ui.lua."""
   require_nvim_version(executable)
   env = isolated_environment(temporary)
