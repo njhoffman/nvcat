@@ -114,7 +114,7 @@ NVCAT_SWITCHES = [
          + ". Alone: default. Alt-s hides it", value="STYLE", optional=True, nargs="?", const="default",
          values=[(style, STATUSLINE_TEXT[style]) for style in config.STATUSLINE_STYLES], default="the statusline setting, then default"),
   Switch(["--scrollbar", "--no-scrollbar"], "A scrollbar in the nvim pager, or none", flags=["--scrollbar"],
-         action="BooleanOptionalAction", default="the scrollbar setting, then none"),
+         action="BooleanOptionalAction", default="the scrollbar setting, then shown"),
   Switch(["--pace"], "Print to a terminal at a readable pace, RATE visible characters a second, instead of "
          f"paging; alone or on: {config.DEFAULT_PACE:.0f}. Pipes and fzf previews are not paced", value="RATE",
          optional=True, complete="number", nargs="?", const="on", type="pace",

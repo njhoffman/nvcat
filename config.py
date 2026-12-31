@@ -72,7 +72,7 @@ def defaults():
     "pager": "nvim",
     "hyperlinks": "auto",
     "statusline": "default",
-    "scrollbar": False,
+    "scrollbar": True,
     "wrap": True,
     "nerd_font": True,
     "link_schemes": DEFAULT_LINK_SCHEMES,

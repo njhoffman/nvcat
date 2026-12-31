@@ -6,6 +6,19 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-31
+
+### Changed
+
+- The nvim pager shows its scrollbar by default; `--no-scrollbar` or `scrollbar = false` turns it off.
+- The scrollbar is drawn as satellite.nvim draws it: the thumb is brighter while the view scrolls, a search mark grows
+  with the number of matches in its row (`⠂` to `⠿`), the match at the cursor has its own color, and marks set with `m`
+  show their letter. New highlight groups: `NvcatScrollbarScrolling`, `NvcatScrollbarCurrent`, `NvcatScrollbarMark`.
+
+### Fixed
+
+- Search marks on the scrollbar follow `smartcase` when `pager_init` sets it, as the search does.
+
 ## [0.51.0] - 2026-12-31
 
 ### Added

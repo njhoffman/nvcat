@@ -8,7 +8,10 @@ local GLYPHS = {
     thin_right = "", thin_left = "" },
   plain = { file = "", tail = "tail", wrap = "wrap", search = "", files = "file", right = "", left = "", thin_right = "|", thin_left = "|" },
 }
-local THUMB, MARK = "░", "-"
+-- The scrollbar, as satellite.nvim draws it: a mark grows with the matches in its row, and the thumb is brighter until
+-- SCROLLING_MS after the last scroll.
+local THUMB, MARKS = "░", { "⠂", "⠅", "⠇", "⠗", "⠟", "⠿" }
+local BLEND, SCROLLING_MS = 70, 300
 
 -- The built-in styles, as segments: a segment whose tokens are all empty is left out. powerline draws the same
 -- segments as full, in colored blocks.
@@ -22,7 +25,7 @@ local STYLES = {
 STYLES.powerline = STYLES.full
 
 local display, document, index, count, win, glyphs -- document: the one shown, index of count.
-local bar = {}
+local bar = { scrolling = 0 } -- scrolling: the scrolls that ended less than SCROLLING_MS ago.
 local search_rows = { key = nil, rows = {} }
 
 local function escape(text)
@@ -218,6 +221,11 @@ function M.colors()
     NvcatPowerC = { fg = color("StatusLine", "fg"), bg = color("StatusLine", "bg") or normal_bg },
     NvcatScrollbar = vim.fn.hlexists("SatelliteBar") == 1 and { link = "SatelliteBar" }
       or { fg = color("PmenuThumb", "bg") or color("Comment", "fg") },
+    NvcatScrollbarScrolling = { bg = color("SatelliteBarScrolling", "bg"), blend = 0,
+      fg = color("SatelliteBarScrolling", "fg") or (not color("SatelliteBarScrolling", "bg") and color("Normal", "fg") or nil) },
+    NvcatScrollbarCurrent = vim.fn.hlexists("SatelliteSearchCurrent") == 1 and { link = "SatelliteSearchCurrent" }
+      or { link = "CurSearch" },
+    NvcatScrollbarMark = vim.fn.hlexists("SatelliteMark") == 1 and { link = "SatelliteMark" } or { link = "Normal" },
     NvcatYank = vim.fn.hlexists("VisualAlt") == 1 and { link = "VisualAlt" } or { link = "IncSearch" },
     NvcatScrollbarSearch = vim.fn.hlexists("SatelliteSearch") == 1 and { link = "SatelliteSearch" } or { link = "Search" },
   }
@@ -275,27 +283,54 @@ function M.toggle_statusline()
   M.refresh()
 end
 
--- The rows of the scrollbar with a line that matches the search, while its matches are highlighted.
+-- How many matches of the search each row of the scrollbar has, up to #MARKS, while its matches are highlighted.
 local function matches(height, total)
   local pattern = vim.fn.getreg("/")
   if vim.v.hlsearch == 0 or pattern == "" or total > 200000 then
     return {}
   end
+  -- vim.regex knows 'ignorecase' but not 'smartcase'.
+  if vim.o.ignorecase and vim.o.smartcase and pattern:gsub("\\.", ""):find("%u") then
+    pattern = "\\C" .. pattern
+  end
   local buf = vim.api.nvim_win_get_buf(win)
-  local key = table.concat({ pattern, vim.b[buf].changedtick, height, tostring(vim.o.ignorecase) }, "\0")
+  local key = table.concat({ pattern, buf, vim.b[buf].changedtick, height, tostring(vim.o.ignorecase) }, "\0")
   if search_rows.key ~= key then
     local rows = {}
     local ok, regex = pcall(vim.regex, pattern)
     if ok then
       for line = 0, total - 1 do
-        if regex:match_line(buf, line) then
-          rows[math.floor(line / total * height)] = true
+        local row, from = math.floor(line / total * height), 0
+        while (rows[row] or 0) < #MARKS do
+          local matched, first, last = pcall(regex.match_line, regex, buf, line, from)
+          if not matched or not first then
+            break
+          end
+          rows[row] = (rows[row] or 0) + 1
+          if last == 0 then
+            break -- An empty match: one for the line.
+          end
+          from = from + last
         end
       end
     end
     search_rows = { key = key, rows = rows }
   end
   return search_rows.rows
+end
+
+-- The scrollbar's row for each mark set with m, as {row = letter}.
+local function letters(height, total)
+  local rows, buf = {}, vim.api.nvim_win_get_buf(win)
+  for _, list in ipairs({ vim.fn.getmarklist(), vim.fn.getmarklist(buf) }) do
+    for _, mark in ipairs(list) do
+      local letter, line = mark.mark:sub(2), mark.pos[2]
+      if letter:match("^%a$") and mark.pos[1] == buf and line >= 1 and line <= total then
+        rows[math.floor((line - 1) / total * height)] = letter
+      end
+    end
+  end
+  return rows
 end
 
 local function hide_bar()
@@ -305,8 +340,8 @@ local function hide_bar()
   bar.win = nil
 end
 
--- The scrollbar: a column at the window's right edge, with the thumb where the view is in the file and a mark on
--- each row with a search match. Hidden while the whole file is in view.
+-- The scrollbar: a column at the window's right edge, with the thumb where the view is in the file, a mark on each row
+-- with a search match and the letter of each m mark. Hidden while the whole file is in view.
 function M.scrollbar()
   if not display.scrollbar or not vim.api.nvim_win_is_valid(win) then
     return
@@ -331,22 +366,44 @@ function M.scrollbar()
   else
     config.noautocmd = true
     bar.win = vim.api.nvim_open_win(bar.buf, false, config)
-    vim.wo[bar.win].winblend = 100
+    vim.wo[bar.win].winblend = BLEND
     vim.wo[bar.win].winhighlight = "Normal:Normal"
   end
-  local marks = matches(height, total)
-  local rows, highlights = {}, {}
-  for row = 0, height - 1 do
-    local in_thumb = row >= start and row < start + thumb
-    rows[row + 1] = marks[row] and MARK or (in_thumb and THUMB or " ")
-    highlights[row + 1] = marks[row] and "NvcatScrollbarSearch" or (in_thumb and "NvcatScrollbar" or nil)
+  local found, set = matches(height, total), letters(height, total)
+  local current = math.floor((vim.api.nvim_win_get_cursor(win)[1] - 1) / total * height)
+  local rows = {}
+  for row = 1, height do
+    rows[row] = " "
   end
   vim.api.nvim_buf_set_lines(bar.buf, 0, -1, false, rows)
   local namespace = vim.api.nvim_create_namespace("nvcat_scrollbar")
   vim.api.nvim_buf_clear_namespace(bar.buf, namespace, 0, -1)
-  for row, group in pairs(highlights) do
-    vim.api.nvim_buf_set_extmark(bar.buf, namespace, row - 1, 0, { end_col = #rows[row], hl_group = group })
+  local function draw(row, text, group, priority)
+    vim.api.nvim_buf_set_extmark(bar.buf, namespace, row, 0,
+      { virt_text = { { text, group } }, virt_text_pos = "overlay", hl_mode = "combine", priority = priority })
   end
+  for row = 0, height - 1 do
+    if row >= start and row < start + thumb then
+      draw(row, THUMB, bar.scrolling > 0 and "NvcatScrollbarScrolling" or "NvcatScrollbar", 1)
+    end
+    if found[row] then
+      draw(row, MARKS[found[row]], row == current and "NvcatScrollbarCurrent" or "NvcatScrollbarSearch", 10)
+    end
+    if set[row] then
+      draw(row, set[row], "NvcatScrollbarMark", 60)
+    end
+  end
+end
+
+-- The window scrolled: the thumb is bright, until SCROLLING_MS without another scroll.
+local function scrolled()
+  bar.scrolling = bar.scrolling + 1
+  vim.defer_fn(function()
+    bar.scrolling = bar.scrolling - 1
+    if bar.scrolling == 0 then
+      pcall(M.scrollbar)
+    end
+  end, SCROLLING_MS)
 end
 
 -- A yank pulses: the yanked text takes NvcatYank's background, which fades into Normal's (like tiny-glimmer.nvim).
@@ -431,8 +488,12 @@ function M.setup(settings, shown, position, total)
     M.refresh()
   end })
   if display.scrollbar then
-    vim.api.nvim_create_autocmd({ "WinScrolled", "CursorMoved", "VimResized", "WinResized", "BufReadPost",
-      "CmdlineLeave", "OptionSet" }, { group = group, callback = vim.schedule_wrap(function()
+    vim.api.nvim_create_autocmd("WinScrolled", { group = group, pattern = tostring(win), callback = scrolled })
+    local events = { "WinScrolled", "CursorMoved", "VimResized", "WinResized", "BufReadPost", "CmdlineLeave", "OptionSet" }
+    if vim.fn.exists("##MarkSet") == 1 then
+      events[#events + 1] = "MarkSet" -- Without it (before Neovim 0.12), a new mark shows at the next move.
+    end
+    vim.api.nvim_create_autocmd(events, { group = group, callback = vim.schedule_wrap(function()
       pcall(M.scrollbar)
     end) })
   end

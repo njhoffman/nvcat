@@ -59,9 +59,9 @@
 # override. Default: default.
 # statusline = "powerline"
 
-# A scrollbar in the nvim pager, with marks for search matches. --scrollbar/--no-scrollbar and NVCAT_SCROLLBAR override.
-# Default: false.
-# scrollbar = true
+# A scrollbar in the nvim pager, with marks for search matches and m marks. --scrollbar/--no-scrollbar and NVCAT_SCROLLBAR override.
+# Default: true.
+# scrollbar = false
 
 # Wrap long lines in the nvim pager (Alt-w turns it off and on). Default: true.
 # wrap = false

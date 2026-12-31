@@ -196,7 +196,7 @@ Switches:
                                powerline, none; default: the statusline setting,
                                then default)
   --scrollbar, --no-scrollbar  A scrollbar in the nvim pager, or none (default:
-                               the scrollbar setting, then none)
+                               the scrollbar setting, then shown)
   --pace=RATE                  Print to a terminal at a readable pace, RATE
                                visible characters a second, instead of paging;
                                alone or on: 800. Pipes and fzf previews are not
@@ -406,10 +406,13 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   `default`; `full`, which adds the filetype, size and column; `powerline`, the same in colored blocks with powerline
   separators; `none`; or a format of your own, whose tokens are `{icon}`, `{file}`, `{files}`, `{filetype}`, `{size}`, `{line}`,
   `{lines}`, `{column}`, `{percent}`, `{search}`, `{tail}`, `{wrap}` and `{=}` (the rest goes to the right), as in
-  `--statusline='{file}{=}{line}/{lines} {percent}'`. `--scrollbar` (or `scrollbar = true`) adds a scrollbar at the
-  right edge, with a mark on each row that has a search match. Icons and separators are Nerd Font glyphs; set
+  `--statusline='{file}{=}{line}/{lines} {percent}'`. A scrollbar at the right edge shows where the view is,
+  brighter while it scrolls, with a mark on each row that has search matches (`⠂` for one up to `⠿` for six or more) and
+  the letter of each mark set with `m`; it hides while the whole file is in view, and `--no-scrollbar` (or
+  `scrollbar = false`) turns it off. Icons and separators are Nerd Font glyphs; set
   `nerd_font = false` for a terminal without one. The highlight groups `NvcatStatusLine`, `NvcatPowerA`, `NvcatPowerB`,
-  `NvcatPowerC`, `NvcatScrollbar` (by default your theme's `SatelliteBar`, if it has one), `NvcatScrollbarSearch` and
+  `NvcatPowerC`, `NvcatScrollbar`, `NvcatScrollbarScrolling`, `NvcatScrollbarSearch`, `NvcatScrollbarCurrent` (the match at the cursor)
+  and `NvcatScrollbarMark` (by default your theme's satellite.nvim groups, where it has them), and
   `NvcatYank` (the color a yank pulses in, by default `VisualAlt` or `IncSearch`) can be set from `pager_init`. Each
   token is drawn in a color of its own, from `NvcatStatusIcon`, `NvcatStatusFile`, `NvcatStatusFiles`, `NvcatStatusFiletype`,
   `NvcatStatusSize`, `NvcatStatusPosition` (line, lines and column), `NvcatStatusPercent`, `NvcatStatusSearch`,

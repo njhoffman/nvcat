@@ -315,10 +315,20 @@ LUA
 }
 
 @test "--scrollbar shows where the view is, with a mark for each search match, and not for a file in view" {
-  PAGER_STEPS='[["G", "░"], ["gg/PAGER_BOTTOM\r", " -"], ["q", null]]' \
+  PAGER_STEPS='[["G", "░"], ["gg/PAGER_BOTTOM\r", "⠂"], ["q", null]]' \
     session steps "$DOCUMENT" --paging=always --scrollbar
   printf '# PAGER_TOP\n\nshort\n' > "$BATS_TEST_TMPDIR/short.md"
   PAGER_STEPS='[["q", null]]' PAGER_ABSENT=░ session steps "$BATS_TEST_TMPDIR/short.md" --paging=always --scrollbar
+}
+
+@test "the scrollbar is on by default; its search marks grow with the matches, and an m mark shows its letter" {
+  local file=$BATS_TEST_TMPDIR/marks.txt
+  { echo PAGER_TOP; echo 'needle needle needle'; seq 300; echo 'Needle'; seq 300; echo 'needle needle needle needle needle needle needle'; echo PAGER_BOTTOM; } > "$file"
+  PAGER_STEPS='[["/needle\r", "⠇"], ["\u001b", null], ["gg/needle\r", "⠿"], ["mQj", "Q"], ["q", null]]' \
+    session steps "$file" --paging=always
+  # smartcase: with a capital, only the one line matches.
+  PAGER_STEPS='[[":set ignorecase smartcase\r", null], ["/Needle\r", "⠂"], ["q", null]]' PAGER_ABSENT=⠿ session steps "$file" --paging=always
+  PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["q", null]]' PAGER_ABSENT=░ session steps "$file" --paging=always --no-scrollbar
 }
 
 @test "the config file sets the status line, scrollbar, wrapping and icons; --no-scrollbar wins" {
