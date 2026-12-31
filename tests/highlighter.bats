@@ -268,3 +268,24 @@ LUA
     [ "$output" = "$name $one $expected" ] || return 1
   done
 }
+
+@test "languages injected into the same text are visited by name, not in an order that differs per process" {
+  # A text with four injected languages: by chance, five Neovims would visit them in the same order once in 330,000 times.
+  for name in lua vim c query; do printf '```%s\nx\n```\n\n' "$name"; done >"$BATS_TEST_TMPDIR/several.md"
+  cat >"$BATS_TEST_TMPDIR/order.lua" <<'LUA'
+local parser = vim.treesitter.get_parser(0, "markdown")
+parser:parse(true)
+local order = {}
+parser:for_each_tree(function(_, tree)
+  if order[#order] ~= tree:lang() and tree:lang() ~= "markdown_inline" then
+    table.insert(order, tree:lang())
+  end
+end)
+io.stdout:write(table.concat(order, " "))
+LUA
+  for _ in 1 2 3 4 5; do
+    headless --noplugin -n -i NONE -u "$ROOT/profile.lua" -c 'lua if nvcat.order_injections then nvcat.order_injections() end' \
+      "$BATS_TEST_TMPDIR/several.md" -c "luafile $BATS_TEST_TMPDIR/order.lua" -c qall
+    [ "$output" = "markdown c lua query vim" ] || { echo "$output"; return 1; }
+  done
+}

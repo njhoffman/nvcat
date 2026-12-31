@@ -27,7 +27,10 @@ Findings, in order of what they cost:
    left 82 ms.
 3. **Query compilation dominates cuda.** `vim.treesitter.start` takes about 370 ms for cuda (its highlights
    query inherits cpp's and c's), against 1-10 ms for most languages; `--syntax regex` renders the same file
-   in about a third of the time. nu, fennel and cue pay 30-40 ms the same way.
+   in about a third of the time. nu, fennel and cue pay 30-40 ms the same way. C++ itself pays about 340 ms: the cost is spread over
+   122 patterns, led by those for `a::b::c`. Leaving out the patterns whose syntax a file does not have (0.57.1, not kept) saved 100-180 ms
+   of it, but 5 of 91 real files then had other colors in a few places: Tree-sitter orders the captures that start at the same
+   place differently when other patterns are gone. The worker, which keeps its queries, would have printed other bytes than nvcat.
 4. **Injected languages load during parsing elsewhere too.** astro's 5-line fixture spends about 225 ms in `parse`
    on the TypeScript and CSS it injects, pug 114 ms, just 79 ms; `parser load` covers only the root language.
 5. **Startup is a fixed ~60 ms, half of it Python.** Python imports take about 30 ms, Neovim before the profile

@@ -455,6 +455,26 @@ function M.filter_link_urls(schemes)
   end
 end
 
+-- Neovim visits the languages injected into a text in the order of a hash table, which differs from one process to the next. Where two
+-- color the same text, as doxygen and comment do in a C++ comment, so did the colors. Visit them by name.
+function M.order_injections()
+  local ok, LanguageTree = pcall(require, "vim.treesitter.languagetree")
+  if not ok or type(LanguageTree.children) ~= "function" or type(LanguageTree.for_each_tree) ~= "function" then
+    return
+  end
+  function LanguageTree:for_each_tree(visit)
+    for _, tree in pairs(self:trees()) do
+      visit(tree, self)
+    end
+    local children = self:children()
+    local languages = vim.tbl_keys(children)
+    table.sort(languages)
+    for _, language in ipairs(languages) do
+      children[language]:for_each_tree(visit)
+    end
+  end
+end
+
 -- From 0.14, Neovim measures a line's height with what it conceals, and asks the highlighter for each line
 -- (TSHighlighter._on_conceal). For that one row prepare_highlight_states walks every tree of the document, which for a long
 -- table costs more than drawing it. Answer single rows from the states of the whole document, kept by row until a tree or
@@ -581,6 +601,7 @@ function M.setup(channel, paths)
   if not channel then
     M.filter_link_urls(paths.link_schemes)
   end
+  M.order_injections()
   M.conceal_index = M.index_conceal()
   start = lap("setup: highlighter index", start)
   if paths.background and vim.o.background ~= paths.background then
