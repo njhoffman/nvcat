@@ -129,6 +129,8 @@ def finish(expected):
     if time.monotonic() > deadline:
       fail("nvcat did not exit")
     read(0.1)
+  while select.select([master], [], [], 0)[0] and read(0):  # What it wrote just before it exited.
+    pass
   if not expected(process.returncode):
     fail(f"unexpected exit status {process.returncode}")
   deadline = time.monotonic() + 5
@@ -202,6 +204,8 @@ if scenario == "steps":
   if absent and absent in re.sub(r"\s+", " ", plain(captured)):
     fail(f"the screen showed {absent!r}")
   after = os.environ.get("PAGER_AFTER")
+  if after and os.environ.get("PAGER_DUMP"):  # With what follows the pager, which may take a while.
+    Path(os.environ["PAGER_DUMP"]).write_bytes(bytes(captured))
   if after and after not in plain(captured[captured.rfind(b"\x1b[?1049l"):]):
     fail(f"no {after!r} after the pager closed")
   print("ok")

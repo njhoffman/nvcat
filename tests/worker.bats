@@ -291,12 +291,12 @@ started() {
 }
 
 @test "idle for NVCAT_WORKER_IDLE seconds, it exits and leaves no Neovim" {
-  export NVCAT_WORKER_IDLE=1
+  export NVCAT_WORKER_IDLE=4  # Long enough to be seen running on a busy machine.
   started
   "$NVCAT" "$SAMPLE" >/dev/null
   [ "$(workers)" -eq 1 ]
   [ "$(leftover)" -eq 1 ]
-  sleep 1.2
+  sleep 4
   wait_gone
   for _ in $(seq 1 100); do
     [ "$(leftover)" -eq 0 ] && break
@@ -335,6 +335,18 @@ started() {
     kill "$client" 2>/dev/null || true
     wait "$client" 2>/dev/null || true
     "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
+  done
+  # Those may all fall before or after the render, by the machine's speed. This one takes seconds.
+  source "$HELPERS/slow_input.sh"
+  slow_input "$BATS_TEST_TMPDIR/slow.md"
+  for delay in 0.3 0.6 1.2 2.4; do
+    "$NVCAT" "$BATS_TEST_TMPDIR/slow.md" >/dev/null 2>&1 &
+    client=$!
+    sleep "$delay"
+    kill "$client" 2>/dev/null || true
+    wait "$client" 2>/dev/null || true
+    "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
+    [ "$(stat_of cancelled)" -eq 0 ] || break
   done
   [ "$(stat_of cancelled)" -ge 1 ]
 }

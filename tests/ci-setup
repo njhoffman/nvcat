@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-VERSION=${1:-v0.12.6}
+VERSION=${1:-v0.13.0}
 # name, URL, SHA-256 of the release archive (x86-64). The apt versions are too old: bat before 0.25 has no --strip-ansi,
 # and the justfile and the fzf bindings need newer just and fzf.
 TOOLS=(
