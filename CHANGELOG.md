@@ -6,6 +6,29 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-31
+
+### Added
+
+- Tested on Neovim 0.12.7 and 0.13.0, also in CI.
+
+### Changed
+
+- Printed on a terminal, an emoji of several code points (`❤️`, `👍🏽`, `👩‍💻`) no longer shifts the rest of its row, such as a table's
+  border, in terminals that draw it narrower or wider than Neovim lays it out (Alacritty, tmux, xterm).
+- `highlight_index` in `--timings` and `NVCAT_HIGHLIGHT_INDEX` are about the index for line heights on Neovim 0.14 only.
+
+### Removed
+
+- nvcat's own index for Neovim's Tree-sitter highlighter, which Neovim 0.12.7 and 0.13 no longer need. On 0.12.0 to 0.12.6
+  a long Markdown table takes up to 3.7 times as long; update Neovim to avoid that. `benchmarks/highlighter` went with it.
+
+### Fixed
+
+- nvcat stopped by a signal just as it starts on the next of several files, or opens the pager again after `Ctrl-e`, stops that
+  one too, instead of leaving it to print its file.
+- A pager killed while it starts no longer leaves a `/tmp/nvcat-*` directory behind.
+
 ## [0.54.1] - 2026-12-31
 
 ### Added

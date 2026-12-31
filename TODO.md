@@ -69,11 +69,12 @@ Reviewed: 2026-12-31
   page. Bring both commands to help-format v1 (`~/.claude/CLAUDE.md`): help, man page, README usage and the bash, zsh
   and fish completions generated from one spec, with a test that fails when one drifts.
   Done in 0.46.0: `nvcat_spec.py`, `nvcat_help.py`, `tests/help.bats`.
-- [~] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) Builds before the
+- [x] **Remove `index_highlighter` once no supported Neovim lacks neovim#42735.** (p3) [chore] (added 2026-11-09) (done 2026-12-31 04:34) Builds before the
   fix (0.12 releases, dev builds before 2026-11-07) still use it. When the minimum Neovim has the fix, delete
   it, `tests/highlighter.bats` and `benchmarks/highlighter`, and the README and PERFORMANCE notes.
   Checked 2026-12-31: 0.12.7 and 0.13.0 have the fix, 0.11 never used the index, so only 0.12.0-0.12.6 still need it. It can go
   once nvcat asks for 0.12.7 where it runs on 0.12, or accepts slower tables there (the output is the same).
+  Done in 0.55.0, by accepting slower tables on 0.12.0-0.12.6. `tests/highlighter.bats` stays for `index_conceal` (0.14).
 - [x] **Non-numeric fzf size variables give a raw ValueError.** (p3) [bug] (done 2026-10-31 18:40) `int(os.environ["FZF_PREVIEW_COLUMNS"])`
   in `nvcat` main() prints `invalid literal for int()`; report which variable was bad instead.
 - [x] **less shows Nerd Font icons as `<U+F0CA3>`.** (p1) [bug] (done 2026-10-31 16:27) less treats Private Use Area code points as
@@ -387,9 +388,10 @@ Reviewed: 2026-12-31
   their base, a wide glyph wrapping whole, `49` for the default background). Left: looking at the output in
   each terminal and font, which needs a person; record the combinations in the README.
   Done in 0.54.1 with screenshots of Kitty, Alacritty (also in tmux) and xterm, two fonts each: README, "Terminals and fonts".
-- [~] **Joined emoji shift the rest of their row in Alacritty, tmux and xterm.** (p3) [feature] (added 2026-12-31) They draw `❤️`,
+- [x] **Joined emoji shift the rest of their row in Alacritty, tmux and xterm.** (p3) [feature] (added 2026-12-31) (done 2026-12-31 04:34) They draw `❤️`,
   `👍🏽` and `👩‍💻` in 1, 4 or more columns where Neovim counts 2, so table borders after them are out of line (Kitty agrees with
   Neovim). In output to a terminal, nvcat could set the column after such a cluster (`CSI n G`); not in pipes, less or fzf.
+  Done in 0.55.0 (`placed()` in nvcat_cli.py): save the cursor, draw, restore it and move on. Seen in Alacritty, tmux, xterm, Kitty.
 - [x] (p3) [feature] (done 2026-10-31 14:55) Preserve additional underline attributes and assess terminal hyperlink support.
   Done in 0.21.0: underline styles as `4:2`-`4:5` with `58:2::R:G:B` colors, and OSC 8 links from the
   `url` Neovim attaches to Markdown links (`--hyperlinks auto|always|never`). less 668 passes both through.
@@ -431,14 +433,20 @@ Reviewed: 2026-12-31
   `timeout -s KILL N` (or a helper that does), so a hang fails its test and leaves nothing running; consider having
   the "Neovim left running" check cover these direct calls too.
   Done in 0.54.1: `headless` in `tests/highlighter.bats` kills it after 60 s. The other direct calls had a limit already.
-- [~] **A run directory is sometimes still left in `/tmp`.** (p3) [bug] (added 2026-12-31) 11 `/tmp/nvcat-*` without an owner in one night, about one
+- [x] **A run directory is sometimes still left in `/tmp`.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 04:34) 11 `/tmp/nvcat-*` without an owner in one night, about one
   per run of the full suite: empty, or with an `nvim.log` of two warnings from a Neovim that was starting ("Failed to start
   server: permission denied"). Probably it writes the log, and makes the directory again, after `cleanup_child()` has removed it
   and gone: that Neovim was not registered yet. Find which test leaves one; perhaps register the PID sooner, or have the
   child look once more a second later. `tests/robustness.bats` "a Neovim that outlives a SIGKILLed nvcat" fails when another
   run leaves one meanwhile, since `run_dirs` counts everybody's.
-- [~] **Test on Neovim 0.12.7 and 0.13.0.** (p2) [test] (added 2026-12-31) Both are out, 0.13.0 as the latest release, but CI and
+  Done in 0.55.0. It was the pager: its Neovim starts a server, which was not registered and wrote its log after the removal. The
+  cleanup now also stops what runs in the directory; 40 pagers killed while starting left none. The directory's name has nvcat's PID.
+- [x] **Test on Neovim 0.12.7 and 0.13.0.** (p2) [test] (added 2026-12-31) (done 2026-12-31 04:34) Both are out, 0.13.0 as the latest release, but CI and
   `tests/nvim-versions` pin 0.11.7 and 0.12.6. Add their digests, the CI matrix entries and the README's list.
+  Done in 0.55.0: pinned, in the CI matrix and the README; the suite passes on 0.11.7, 0.12.6, 0.12.7 and 0.13.0.
+- [ ] **The yank color test can miss the pulse's first color.** (p3) [test] (added 2026-12-31) "a yank pulses in NvcatYank's color" failed
+  once on Neovim 0.12.6 on a quiet machine, waiting for the exact first color, and then passed 15 of 15. Probably the first fade step came
+  before the first redraw; if so, the test should accept any of the early steps.
 - [x] **Two stale statements in the README's limits.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 04:04) The end of README.md says "there is no
   persistent worker" (`NVCAT_WORKER=1` starts one) and "Released-Neovim compatibility remains unverified" (CI tests
   v0.11.7 and v0.12.6).

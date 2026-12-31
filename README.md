@@ -19,7 +19,7 @@ Runtime (`just check`, or `nvcat --check`, verifies these and prints the version
 | Linux with Landlock | yes | kernel 6.17, ABI 7 | x86-64 |
 | Python | yes | 3.13.7 | 3.11 or later (`tomllib`); run as `/usr/bin/python3` |
 | msgpack (Python) | yes | 1.0.3 | `apt install python3-msgpack`, or `just deps` (pip, user install) |
-| Neovim | yes | 0.11.7, 0.12.6, v0.14.0-dev-5+ga130e44f5a | 0.11 or later; older versions are refused. `tests/nvim-versions` runs the suite on released versions |
+| Neovim | yes | 0.11.7, 0.12.6, 0.12.7, 0.13.0, v0.14.0-dev-5+ga130e44f5a | 0.11 or later; older versions are refused. `tests/nvim-versions` runs the suite on released versions |
 | render-markdown.nvim | yes | v8.14.0-2-g8e87953 | any plugin manager; found under `plugin_dirs` |
 | mini.icons | no | v0.18.0-5-g9e4c164 | icons need a Nerd Font |
 | Tree-sitter parsers | no | | Neovim bundles markdown and markdown_inline; code fences and other filetypes need their parsers |
@@ -532,17 +532,14 @@ skips render-markdown, so the raw Markdown is shown with Vim's markdown syntax. 
 an escape hatch for a slow or broken parser (Tree-sitter's query compilation dominates some filetypes, see
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)). The built-in pager honours it too.
 
-On Neovim 0.12 and later, nvcat narrows the highlight states Neovim's Tree-sitter highlighter visits for each
-drawn line to the trees on that line. The output is unchanged; Markdown with many inline spans and code blocks
-renders up to 3.7 times faster (a 600-row table: 2.3 s to 0.63 s) (see [docs/PERFORMANCE.md](docs/PERFORMANCE.md#tree-sitter-highlighter-index)). It
-patches private Neovim internals, checks each one first and stays off when one has changed. Neovim builds
-with [neovim#42735](https://github.com/neovim/neovim/pull/42735) (merged 2026-11-07) make most of that gain
-themselves, so there it stays off. `highlight_index` in `--timings` shows `on`, `off`, `not needed` or why it is
-unavailable. `NVCAT_HIGHLIGHT_INDEX=0` turns it off, and `NVCAT_HIGHLIGHT_INDEX=1` turns it on where it is not
-needed.
+Neovim's Tree-sitter highlighter visits every syntax tree of a Markdown document for each line it draws, and there is one per
+inline span and table cell. Neovim 0.12.7, 0.13 and later make that cheap
+([neovim#42735](https://github.com/neovim/neovim/pull/42735)); on 0.12.0 to 0.12.6 a long table takes up to 3.7 times as long
+(600 rows: 2.3 s instead of 0.63 s), with the same output.
 
-Neovim 0.14 also searches those trees for the height of each line of a Markdown file. A second index answers that, on the
-same terms; `NVCAT_HIGHLIGHT_INDEX=0` turns off both.
+Neovim 0.14 also searches those trees for the height of each line. nvcat answers that from an index by row. It patches
+private Neovim internals, checks each one first and stays off when one has changed. `highlight_index` in `--timings` shows
+`on`, `off`, `not needed` or why it is unavailable, and `NVCAT_HIGHLIGHT_INDEX=0` turns it off.
 
 ### Worker for fzf previews
 
@@ -660,18 +657,10 @@ split. Results go to `benchmarks/filetypes.tsv` and [docs/PERFORMANCE.md](docs/P
 exits 1 when a filetype got slower than the baseline by 25% and 50 ms (`--threshold`, `--min-ms`). Needs
 hyperfine. `just bench-filetypes` runs it.
 
-```sh
-benchmarks/highlighter                  # the samples and a 600-row table, index on and off
-benchmarks/highlighter --update FILE    # other documents; --update rewrites docs/PERFORMANCE.md
-```
-
-Renders each document with the [highlighter index](#syntax-engine) on and off, alternating, and reports the
-render time and the time in Neovim's highlighter callbacks; it fails when the two outputs differ. Rerun it
-after a Neovim upgrade. `just bench-highlighter` runs it.
-
 ## Tests
 
-CI runs the suite on a clean Ubuntu 24.04 against Neovim 0.11.7 and 0.12.6 (`tests/ci-setup` pins the tools and plugins),
+CI runs the suite on a clean Ubuntu 24.04 against Neovim 0.11.7, 0.12.6, 0.12.7 and 0.13.0 (`tests/ci-setup` pins the tools
+and plugins),
 with only the parsers Neovim bundles. A nightly run does the same with Neovim's nightly build.
 
 ```sh
@@ -720,7 +709,7 @@ input over 10 MiB and complete Markdown output over 1,000 screen rows fall back 
 
 ### Terminals and fonts
 
-Looked at on 2026-12-31, printed with `nvcat -c` on a terminal background unlike the theme's, with Noto Color Emoji and
+Looked at on 2026-12-31 (0.55.0), printed with `nvcat -c` on a terminal background unlike the theme's, with Noto Color Emoji and
 Noto Sans CJK for what the font lacks:
 
 | Terminal | Hack Nerd Font | DejaVuSansM Nerd Font |
@@ -733,8 +722,9 @@ Noto Sans CJK for what the font lacks:
 Right means: the terminal's own background shows wherever the theme sets none, and CJK, full-width and half-width
 characters, emoji, flags, combining marks, Nerd Font icons and box drawing keep table borders aligned. Joined emoji are
 those of several code points: with a variation selector (`❤️`), a skin tone (`👍🏽`) or a joiner (`👩‍💻`). Neovim gives each
-two columns, as Kitty does; the others draw them narrower or wider, so what follows on that row, such as a table's
-border, is shifted.
+two columns, as Kitty does; the others draw their parts one by one, narrower or wider. What nvcat prints on a terminal keeps the rest of the
+row in place all the same, by moving the cursor past each, and shows only the first part of one drawn too wide. Output to a pipe, a file,
+fzf or an external pager has no cursor movements, so there the rest of the row is shifted.
 
 CI runs the test suite against the Neovim releases listed under [Requirements](#requirements) and, each night, against
 Neovim's nightly build.
