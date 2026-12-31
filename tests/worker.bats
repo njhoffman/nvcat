@@ -267,8 +267,18 @@ started() {
   started
   before=$(leftover)
   [ "$before" -eq 1 ]
-  pkill -9 -f "nvcat_worker.py $SOCKET"
+  pids=" $(pgrep -f "nvcat_worker.py $SOCKET" | tr '\n' ' ') "
+  for pid in $pids; do  # The worker alone: its cleaner, whose parent is among them, removes the run directory.
+    [[ $pids == *" $(ps -o ppid= -p "$pid" | tr -d ' ') "* ]] || worker=$pid
+  done
+  [ -d "$(echo /tmp/nvcat-"$worker"-*)" ]
+  kill -9 "$worker"
   wait_gone
+  for _ in $(seq 1 100); do
+    [ -e "$(echo /tmp/nvcat-"$worker"-*)" ] || break
+    sleep 0.05
+  done
+  [ ! -e "$(echo /tmp/nvcat-"$worker"-*)" ]
   "$NVCAT" "$SAMPLE" | cmp - "$FRESH"
   answering
   "$NVCAT" "$SAMPLE" | cmp - "$FRESH"

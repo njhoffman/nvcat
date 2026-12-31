@@ -441,6 +441,7 @@ Reviewed: 2026-12-31
   run leaves one meanwhile, since `run_dirs` counts everybody's.
   Done in 0.55.0. It was the pager: its Neovim starts a server, which was not registered and wrote its log after the removal. The
   cleanup now also stops what runs in the directory; 40 pagers killed while starting left none. The directory's name has nvcat's PID.
+  The one per suite run was the worker test "a worker killed outright", which also killed the process that removes the directory.
 - [x] **Test on Neovim 0.12.7 and 0.13.0.** (p2) [test] (added 2026-12-31) (done 2026-12-31 04:34) Both are out, 0.13.0 as the latest release, but CI and
   `tests/nvim-versions` pin 0.11.7 and 0.12.6. Add their digests, the CI matrix entries and the README's list.
   Done in 0.55.0: pinned, in the CI matrix and the README; the suite passes on 0.11.7, 0.12.6, 0.12.7 and 0.13.0.
