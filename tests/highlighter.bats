@@ -251,7 +251,11 @@ LUA
   if profile_lua "" "io.write(vim.fn.getpid()) io.flush() while true do end"; then return 1; fi
   (( SECONDS - before < 30 ))
   [[ $output =~ ^[0-9]+ ]]
-  ! kill -0 "${BASH_REMATCH[0]}" 2>/dev/null
+  # timeout dies of the same signal, so the killed Neovim stays a zombie until init has reaped it.
+  local pid=${BASH_REMATCH[0]}
+  for _ in $(seq 1 200); do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.05; done
+  echo "Neovim $pid is still there"
+  return 1
 }
 
 @test "a document's words decide its injections, in a Neovim that renders no other" {
