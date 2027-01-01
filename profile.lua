@@ -37,7 +37,7 @@ vim.g.loaded_perl_provider = 0
 -- Put line M.centered in the middle of the screen, or as near to it as the document's ends allow. True when that shows other lines
 -- and they are to be rendered first, a few times at most.
 function M.center()
-  local before = vim.fn.winsaveview().topline
+  local before = M.first or vim.fn.winsaveview().topline
   vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(0), 0 })
   vim.cmd("normal! zb")
   local lowest = vim.fn.winsaveview()
@@ -54,8 +54,74 @@ function M.center()
   return false
 end
 
+-- Show the virtual lines above the first line shown, which Neovim leaves out: those above the document's first line, such as a table's
+-- border, and those drawn in place of a wrapped table row, which stand above the next row that is not hidden.
+function M.show_above()
+  local view = vim.fn.winsaveview()
+  -- A frame calls this up to three times, and the first call may have moved the view.
+  M.first = M.centered and view.topline or M.first or view.topline
+  local top, fill = M.first, 0
+  local decorator = M.rendered and require("render-markdown.core.ui").get(vim.api.nvim_get_current_buf())
+  local last = vim.api.nvim_buf_line_count(0)
+  local replaced = {}
+  for _, extmark in ipairs(decorator and decorator.get and decorator:get() or {}) do
+    local mark = extmark:get()
+    if mark.replace and extmark.id then
+      replaced[mark.start_row + 1] = #mark.replace
+    end
+  end
+  while replaced[top] and top < last do
+    fill = fill + replaced[top]
+    top = top + 1
+  end
+  if top == 1 then
+    fill = vim.api.nvim_win_text_height(0, { start_row = 0, end_row = 0, end_vcol = 0 }).fill
+  end
+  M.above = fill
+  if fill ~= view.topfill or top ~= view.topline then
+    vim.fn.winrestview({ topline = top, topfill = fill, lnum = math.max(view.lnum, top) }) -- A cursor above would scroll back up.
+  end
+end
+
+-- The same in the pager, for the document's first line alone. changed: only when what is above that line has changed, so that
+-- a rendering does not undo scrolling past it.
+function M.show_first(changed)
+  if vim.fn.line("w0") ~= 1 then
+    return
+  end
+  local fill = vim.api.nvim_win_text_height(0, { start_row = 0, end_row = 0, end_vcol = 0 }).fill
+  if changed and M.first_fill == fill then
+    return
+  end
+  M.first_fill = fill
+  if vim.fn.winsaveview().topfill < fill then
+    vim.fn.winrestview({ topfill = fill })
+  end
+end
+
+-- render-markdown shows a wrapped table row as it is in the file while the cursor is on it, for editing it. In printed output the cursor
+-- is on the first line shown, whatever that is. Only a line to highlight needs its own text.
+function M.show_replaced_rows()
+  local Updater = require("render-markdown.core.ui").updater
+  if type(Updater) ~= "table" or type(Updater.hide) ~= "function" then
+    return
+  end
+  local hide = Updater.hide
+  function Updater:hide(extmark, range)
+    local mark = extmark:get()
+    if not mark.replace then
+      return hide(self, extmark, range)
+    end
+    return mark.start_row + 1 == M.highlighted or hide(self, {
+      get = function() return setmetatable({ replace = false }, { __index = mark }) end,
+      overlaps = function() return false end,
+    }, range)
+  end
+end
+
 -- Highlight a line of the document (--highlight-line) over whatever colors it has.
 function M.highlight_line(line)
+  M.highlighted = line
   vim.api.nvim_buf_set_extmark(0, vim.api.nvim_create_namespace("nvcat_highlight"), line - 1, 0, {
     end_row = line, hl_group = "NvcatHighlight", hl_eol = true, priority = 20000, strict = false,
   })
@@ -84,6 +150,7 @@ local function notify_ready(win)
       if M.centered and M.center() then -- The rendering above the line has moved it: draw where it is now.
         return
       end
+      M.show_above()
       vim.cmd("redraw")
       -- While its parse runs, the highlighter draws no colors at all, then asks for a redraw of its own. The field is
       -- private: a boolean since 0.12, one per window in 0.11, and without it this signals at once.
@@ -644,8 +711,11 @@ function M.setup(channel, paths)
     -- Pager: render in every mode. M.pager() waits for the first on.render before the screen is drawn.
     config.render_modes = true
     config.on = {
-      render = function()
+      render = function(context)
         M.pager_rendered = true
+        if context.win == vim.api.nvim_get_current_win() then
+          M.show_first(true)
+        end
       end,
     }
   end
@@ -657,6 +727,9 @@ function M.setup(channel, paths)
   require("render-markdown").setup(config)
   dofile(paths.render_markdown .. "/plugin/render-markdown.lua")
   M.open_tables()
+  if M.channel then
+    M.show_replaced_rows()
+  end
   start = lap("setup: render-markdown", start)
   M.tune_markdown_queries()
   lap("setup: query tuning", start)
@@ -1035,7 +1108,7 @@ end
 
 function M.open(path, line, token, spec, syntax, viewport, display)
   M.token = token
-  M.centered, M.centerings = nil, nil
+  M.centered, M.centerings, M.highlighted = nil, nil, nil
   M.page_line = nil
   vim.v.errmsg = ""
   -- A few rows more than the screen: the highlighter asks for one or two past it, and would parse those asynchronously.
@@ -1054,9 +1127,11 @@ function M.open(path, line, token, spec, syntax, viewport, display)
   end
   vim.api.nvim_win_set_cursor(0, { line, 0 })
   vim.fn.winrestview({ topline = line, leftcol = 0, skipcol = 0 })
+  M.first = line
   if display.center then
     M.centered, M.centerings = line, 4 -- No rendering yet to wait for: only the first guess at the view.
     M.center()
+    M.first = vim.fn.winsaveview().topline
     M.centerings = 0
   end
   -- Not forced: :edit already scheduled render-markdown's forced Initial update, which runs after this returns
@@ -1117,6 +1192,7 @@ function M.turn_page(token, line)
   end
   vim.api.nvim_win_set_cursor(0, { top, 0 })
   vim.fn.winrestview({ topline = top, leftcol = 0, skipcol = 0 })
+  M.first = top
   M.update("Page", true)
 end
 
@@ -1133,7 +1209,7 @@ end
 
 function M.resized(token)
   M.token = token
-  vim.fn.winrestview({ topline = 1, leftcol = 0, skipcol = 0 })
+  vim.fn.winrestview({ topline = M.first or 1, leftcol = 0, skipcol = 0 })
   M.update("PreviewResize", true)
 end
 
@@ -1158,7 +1234,11 @@ function M.info(limit)
   end
   return {
     total_height = vim.api.nvim_win_text_height(0, { max_height = max_height }).all,
-    remaining_height = vim.api.nvim_win_text_height(0, { start_row = view.topline - 1, max_height = max_height }).all,
+    -- Of the virtual lines above the first line, only those shown.
+    remaining_height = view.topfill
+      + vim.api.nvim_win_text_height(0, { start_row = view.topline - 1, start_vcol = 0, max_height = max_height }).all,
+    -- What does not fit above the first line, for which Neovim keeps a row; a view centered on a line is as good as it gets.
+    missing_above = M.centered and 0 or math.max(0, (M.above or 0) - view.topfill),
     bottom_line = vim.fn.line("w$"),
     buffer_lines = vim.api.nvim_buf_line_count(0),
     width = vim.api.nvim_win_get_width(0),
@@ -1292,6 +1372,7 @@ local function open_document(document)
     -- once. Process events until its on.render fires, so the first screen is the rendered one; this runs from
     -- -c, before the first draw. After the timeout the raw text shows briefly and renders when it can.
     M.pager_rendered = false
+    M.first_fill = nil
     require("render-markdown.api").render({
       buf = vim.api.nvim_get_current_buf(), win = vim.api.nvim_get_current_win(), event = "Pager",
     })
@@ -1497,6 +1578,7 @@ function M.pager(session)
   end
   local function restore_view(saved)
     vim.fn.winrestview({ lnum = math.min(saved.line, vim.api.nvim_buf_line_count(0)), topline = saved.top })
+    M.show_first()
   end
   local function save_view()
     local saved = vim.fn.winsaveview()
@@ -1519,6 +1601,13 @@ function M.pager(session)
     end
     restore_view(view)
   end
+  -- Back at the top, as with gg. Not on the way down, where Ctrl-e scrolls those lines away first.
+  vim.api.nvim_create_autocmd("WinScrolled", { group = vim.api.nvim_create_augroup("nvcat_first", {}), callback = function()
+    local change = vim.v.event[tostring(vim.api.nvim_get_current_win())]
+    if M.rendered and change and change.topline < 0 then
+      M.show_first()
+    end
+  end })
   -- Ctrl-o: quit, and nvcat prints the document as --cat does.
   map("<C-o>", "<Cmd>cquit 100<CR>", #documents > 1 and "Quit and print all the files" or "Quit and print the file")
   -- Write what nvcat is to know when the pager quits: which document is shown, and the view of each.

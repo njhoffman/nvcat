@@ -6,6 +6,14 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.2] - 2026-12-31
+
+### Fixed
+
+- A table on a document's first line has its top border, in printed output, previews and the pager, and complete output no longer ends in a
+  blank line for it.
+- Printed output and previews that start with a table row whose cells wrap show it as a table row instead of raw Markdown, also with `--start-line`.
+
 ## [0.58.1] - 2026-12-31
 
 ### Fixed

@@ -126,8 +126,18 @@ Reviewed: 2026-12-31
 - [x] **Tables without a closing pipe are shown raw.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:46) GitHub renders `| a | b` rows with no last `|`; render-markdown does not
   (render-markdown#673, open). Reproduced with v8.15.0. Follow the issue; a fix in nvcat would have to change the text, which it must not.
   Done in 0.58.0 without changing the text: `M.open_tables()` gives render-markdown's parser the missing pipes. Remove it once #673 is fixed.
-- [ ] **A table on a document's first line has no top border.** (p3) [bug] (added 2026-12-31) Neovim does not draw virtual lines above line 1,
+- [x] **A table on a document's first line has no top border.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 17:42) Neovim does not draw virtual lines above line 1,
   where render-markdown puts it. Where the header's cells must wrap, the whole header stays raw. Reproduced with `| a | b |` tables too.
+  Done in 0.58.2: `M.show_above()` and `M.show_first()` have Neovim show those lines (`topfill`). The raw header was render-markdown's rule for the
+  row with the cursor, which printed output now leaves out (`M.show_replaced_rows()`); it also hit `--start-line` on any wrapped row.
+- [ ] **A table row with only empty cells breaks the table and what follows.** (p2) [bug] (added 2026-12-31) With `|   |   |   |` as a row, all the
+  table's rows are raw, and so is the next heading. The Markdown grammar makes an ERROR node of it (reproduced in plain Neovim, with its own
+  parser and with an installed one), so the fix belongs there; see whether the tree can be parsed around it until then.
+- [ ] **A table without rows has no bottom border.** (p3) [bug] (added 2026-12-31) GitHub shows a header alone as a table. render-markdown draws the bottom
+  border below the last row, and here the header is the first and the last.
+- [ ] **The pager shows a wrapped table row raw while the cursor is on it.** (p3) [bug] (added 2026-12-31) render-markdown does so on purpose, and with
+  the cursor in the middle of the screen it happens while scrolling through such a table. A search match or a selection in the row shows only
+  in the raw text. Decide: keep it, or show it raw only for a search or in visual mode.
 - [ ] **Table rows with too few or too many cells are shown raw.** (p3) [bug] (added 2026-12-31) GitHub fills up a short row with empty
   cells and drops what is too much; render-markdown leaves such a row out of the table, which breaks its box.
 
@@ -179,6 +189,9 @@ Reviewed: 2026-12-31
 - [ ] **neovim#43655 rewrites the hook that `index_conceal` patches.** (p3) [chore] (added 2026-12-31) The open pull request drops `_on_conceal_line`, adds conceal for 32 rows at a time and lets a
   long parse go on asynchronously. If it lands in 0.14, `index_conceal` may be unnecessary, or serve single rows nobody asks for, and
   `_ts_force_sync_parsing` may mean something else. When it merges, run `benchmarks/compare` with `NVCAT_HIGHLIGHT_INDEX=0` and drop the index if it no longer pays.
+  Checked 2026-12-31 with a build of the pull request (a11f4a7), still open: the index turns itself off, 72 files print the same, and
+  `_ts_force_sync_parsing` still forces one parse. It is as fast without the index as today's 0.14 with it (benchmarks/large.md 1223 and 1232 ms; today's
+  without it 1817 ms). So once it merges and nvcat asks for a 0.14 with it, `index_conceal`, `parse_ahead` and their tests can go.
 
 ## Terminal safety
 

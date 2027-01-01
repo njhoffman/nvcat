@@ -248,6 +248,29 @@ PY
   [ "$output" != "$treesitter" ]
 }
 
+@test "a table on the first line shown has its top border, and its wrapped rows are drawn" {
+  cd "$BATS_TEST_TMPDIR"
+  printf '| name | note |\n|---|---|\n| one | first |\n\nafter\n' > first.md
+  printf '| name | a long note that wraps |\n|---|---|\n| one | first cell with words |\n| two | second cell with words |\n\nend\n' > wrapped.md
+  show() { "$NVCAT" --paging=never --color=never --columns 24 "$@"; }
+  # As below a blank line, where Neovim draws the border by itself. And no blank row at the end for one that is not shown.
+  for name in first wrapped; do
+    { echo; cat $name.md; } > below.md
+    show $name.md > got
+    show below.md > expected
+    grep -q '[┌╭].*[┐╮]' got && ! grep -q '|' got
+    diff got expected
+    [ -n "$(tail -n 1 got)" ]
+  done
+  show --lines 3 wrapped.md > got
+  head -n 3 expected | diff got -
+  # A viewport that starts with a wrapped row has no rows of the one before it.
+  show --start-line 4 --lines 20 wrapped.md > got
+  sed -n '/two/,$p' expected | diff got -
+  # The line to highlight keeps its own text, which the highlight is on.
+  show --highlight-line 3 --lines 20 wrapped.md | grep -q '^| one | first cell'
+}
+
 @test "table rows without a first or a last pipe are drawn as with them" {
   # Each table with all its pipes, and the same with outer ones left out: every character, and the color of each but a space.
   # No spare spaces in the last column: before a pipe they widen it, unless the config trims cells, and without one they are no part of it.

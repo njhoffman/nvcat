@@ -318,6 +318,16 @@ LUA
   [ "$(sha1sum < "$DOCUMENT")" = "$(cd "$BATS_TEST_TMPDIR" && sha1sum < pager.md)" ]
 }
 
+@test "a table on the first line has its top border in the pager, also back at the top and from another file" {
+  export NVCAT_BACKGROUND=dark
+  printf '| TOPNAME | b |\n|---|---|\n| 1 | 2 |\n\n' | cat - "$DOCUMENT" > "$BATS_TEST_TMPDIR/table.md"
+  export PAGER_FIRST='┌'
+  PAGER_STEPS='[["G", "PAGER_BOTTOM"], ["gg", "┌"], ["40j", null], ["50k", "┌"], ["q", null]]' \
+    session steps "$BATS_TEST_TMPDIR/table.md" --paging=always
+  PAGER_STEPS='[["L", "PAGER_TOP"], ["H", "┌"], ["q", null]]' \
+    session steps "$DOCUMENT" "$BATS_TEST_TMPDIR/table.md" --paging=always  # The helper opens the last file first.
+}
+
 @test "a g that waits long for its second key still edits nothing" {
   # Past Neovim's 'timeoutlen' of a second, gu was no longer the mapping to nothing but the command, which took the q as well.
   slow='["", null], ["", null], ["", null]'

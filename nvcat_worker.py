@@ -184,17 +184,19 @@ class Worker:
       height = nvcat.complete_height(path, height, filetype)
     if (width, height) != (self.width, self.height):
       renderer.request("nvim_ui_try_resize", width, max(height, nvcat.MIN_GRID_ROWS))
-    # Complete output grows the grid, however it ends, so the next preview sizes it again.
-    self.width, self.height = width, None if complete else height
+    # Complete output grows the grid, however it ends, and a small viewport can, so the next preview sizes it again.
+    self.width, self.height = width, None
     highlight, start = request.get("highlight"), request.get("start")
     center = bool(highlight) and not start and not complete
     renderer.display = {"number": request.get("number", False), "highlight": highlight, "center": center}
     renderer.watch = connection
     warnings = io.StringIO()
     with contextlib.redirect_stderr(warnings):
-      output, _ = renderer.render(path, width, height, highlight if center else start or 1, complete, filetype, request.get("budget"))
+      output, info = renderer.render(path, width, height, highlight if center else start or 1, complete, filetype, request.get("budget"))
     if warnings.getvalue():  # nvcat prints these to the user, so let it.
       raise nvcat.Unsupported("warnings")
+    if not complete and info["height"] == max(height, nvcat.MIN_GRID_ROWS):
+      self.height = height
     return output
 
   def refuse(self, connection, error):

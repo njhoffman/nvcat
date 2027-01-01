@@ -600,7 +600,7 @@ class Renderer:
                         f"render with --filetype {filetype['name']}")
 
   def resize(self, width, height):
-    """Draw again on a grid of another size, from the document's first line."""
+    """Draw again on a grid of another size, from the same line."""
     self.token += 1
     self.request("nvim_exec_lua", "nvcat.token = ...", [self.token])
     self.request("nvim_ui_try_resize", width, height)
@@ -621,7 +621,11 @@ class Renderer:
     with self.timings.phase("frames: first"):
       # A viewport only asks whether the document ends on this screen, so one row past it is enough.
       info = self.wait_ready(self.token, width, grid, grid + 1)
-    self.record(info, width, grid, 0)
+      resizes = 0
+      if info["missing_above"]:  # A table's header can take more rows than a small viewport has.
+        grid += info["missing_above"] + 1
+        info, resizes = self.resize(width, grid), 1
+    self.record(info, width, grid, resizes)
     self.warn(info)
     with self.timings.phase("ansi encode"):
       output = self.ansi(min(height, info["remaining_height"]))

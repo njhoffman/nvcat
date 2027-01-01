@@ -414,3 +414,16 @@ started() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(stat_of previews)" -ge 1 ]
 }
+
+@test "a table that needs more rows above it than the preview has: the same bytes, and the next preview has its own size" {
+  cd "$BATS_TEST_TMPDIR"
+  export FZF_PREVIEW_COLUMNS=24 FZF_PREVIEW_LINES=3
+  printf '| name | a long note that wraps |\n|---|---|\n| one | first cell with words |\n\nend\n' > table.md
+  seq -f '- item %g' 1 40 > list.md
+  for name in table list; do NVCAT_WORKER=0 "$NVCAT" $name.md > $name.alone; done
+  "$NVCAT" list.md > /dev/null
+  for _ in $(seq 1 200); do [ -S "$SOCKET" ] && break; sleep 0.02; done
+  for name in table list table list; do "$NVCAT" $name.md | cmp - $name.alone; done
+  [ "$(stat_of previews)" -eq 4 ]
+  [ "$(wc -l < table.alone)" -eq 3 ]
+}
