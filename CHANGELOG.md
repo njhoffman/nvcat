@@ -6,6 +6,12 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.5] - 2026-12-31
+
+### Fixed
+
+- A table row in a block quote has the quote's text color also where its cells wrap, or where it has too few or too many of them.
+
 ## [0.58.4] - 2026-12-31
 
 ### Fixed

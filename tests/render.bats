@@ -299,9 +299,9 @@ PY
 @test "table rows with too few or too many cells are drawn as GitHub does: filled up, or without the cells past the header's" {
   cd "$BATS_TEST_TMPDIR"
   printf '%s\n' '| name | **note** | n |' '|:-----|:--------:|--:|' '| one |' '| `two` | **b** | 2 | dropped |' '| three | 3' '4 | [l](u) | 4 | dropped' \
-    '| five | words that do not fit in the width of this screen |' '| six | 6 | 6 |' '' 'end' > uneven.md
+    '| five | words that do not fit in the width of this screen |' '| six | 6 | 6 |' '' '> | a | b |' '> |---|---|' '> | 1 |' '> | 1 | words in **a quote** and `code` that do not fit either |' '' 'end' > uneven.md
   printf '%s\n' '| name | **note** | n |' '|:-----|:--------:|--:|' '| one |  |  |' '| `two` | **b** | 2 |' '| three | 3 |  |' '| 4 | [l](u) | 4 |' \
-    '| five | words that do not fit in the width of this screen |  |' '| six | 6 | 6 |' '' 'end' > even.md
+    '| five | words that do not fit in the width of this screen |  |' '| six | 6 | 6 |' '' '> | a | b |' '> |---|---|' '> | 1 |  |' '> | 1 | words in **a quote** and `code` that do not fit either |' '' 'end' > even.md
   # Every character with its color, but a space's foreground.
   visible() {
     python3 -c 'import re, sys
@@ -319,10 +319,11 @@ for line in sys.stdin.read().split("\n"):
     cmp got expected || { "$NVCAT" --paging=never --color=never --columns $columns uneven.md; return 1; }
   done
   ! "$NVCAT" --paging=never --color=never --columns 100 uneven.md | grep '[|]\|dropped'
-  # In a quote, by the text: a row that is drawn whole does not have the quote's color.
-  printf '%s\n' '> | a | b |' '> |---|---|' '> | 1 |' '> | 1 | 2 | dropped |' '' 'end' > quoted.md
-  sed -e 's/| 1 |$/| 1 |  |/' -e 's/ dropped |$//' quoted.md > quoted-even.md
-  diff <("$NVCAT" --paging=never --color=never --columns 40 quoted.md) <("$NVCAT" --paging=never --color=never --columns 40 quoted-even.md)
+  # A row that is drawn whole has the quote's color: that of the same row where it fits.
+  printf '%s\n' 'text' '' '> | a | b |' '> |---|---|' '> | 1 | some words that wrap |' > quoted.md
+  word() { "$NVCAT" --paging=never --color=always --columns "$1" quoted.md | visible | grep -o 's[^|]*|o[^|]*|m[^|]*|e[^|]*' | head -n 1; }
+  [ -n "$(word 60)" ]
+  [ "$(word 60)" = "$(word 24)" ]
   # A line without any pipe is the text below the table.
   printf '%s\n' '| a | b |' '|---|---|' '| 1 | 2 |' 'text' > text.md
   [ "$("$NVCAT" --paging=never --color=never --columns 40 text.md | tail -n 1)" = text ]

@@ -888,6 +888,7 @@ function M.setup(channel, paths)
   dofile(paths.render_markdown .. "/plugin/render-markdown.lua")
   M.open_tables()
   M.border_headers()
+  M.color_quoted_rows()
   M.show_replaced_rows()
   start = lap("setup: render-markdown", start)
   M.tune_markdown_queries()
@@ -915,6 +916,42 @@ function M.tune_markdown_queries()
   rewrite_query("markdown", "highlights", function(text)
     return (text:gsub('%(#set! conceal_lines ""%)', ""))
   end)
+end
+
+-- render-markdown draws a table row whose cells wrap from the highlights it finds on the row's line, and it notes one that covers several lines
+-- on the first of them only. In a quote, such a row lost the quote's. Put it below the line's others, as the text in the quote has it.
+function M.color_quoted_rows()
+  local loaded, Highlights = pcall(require, "render-markdown.request.highlights")
+  if not loaded or type(Highlights) ~= "table" or type(Highlights.line) ~= "function" then
+    return
+  end
+  local line = Highlights.line
+  function Highlights:line(row)
+    local found = line(self, row)
+    if not self.nvcat_quotes then
+      self.nvcat_quotes = {}
+      local query = vim.treesitter.query.get("markdown", "highlights")
+      local parser = vim.treesitter.highlighter.active[self.buf] and vim.treesitter.get_parser(self.buf, nil, { error = false })
+      if parser and query and vim.tbl_contains(query.captures, "markup.quote") then
+        local quotes = vim.treesitter.query.parse("markdown", "(block_quote) @quote")
+        parser:for_each_tree(function(tree, language_tree)
+          if language_tree:lang() == "markdown" then
+            for _, node in quotes:iter_captures(tree:root(), self.buf) do
+              local first, _, last, last_col = node:range()
+              table.insert(self.nvcat_quotes, { first, last_col == 0 and last - 1 or last })
+            end
+          end
+        end)
+      end
+    end
+    for _, quote in ipairs(self.nvcat_quotes) do
+      if quote[1] <= row and row <= quote[2] then
+        local groups = { { 0, math.huge, priority = 0, highlight = "@markup.quote.markdown" } }
+        return setmetatable({ groups = vim.list_extend(groups, found.groups) }, { __index = found })
+      end
+    end
+    return found
+  end
 end
 
 -- render-markdown draws a table's bottom border below its last row, and none when the header is all there is.

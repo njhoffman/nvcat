@@ -147,8 +147,12 @@ Reviewed: 2026-12-31
   cells and drops what is too much; render-markdown leaves such a row out of the table, which breaks its box.
   Done in 0.58.4: `M.open_tables()` gives render-markdown a row with the header's number of cells, and has it drawn as one whose cells wrap. A line
   without any pipe stays text: GitHub makes a row of it, but it most often is the text below a table.
-- [ ] **A table row drawn whole loses a quote's text color.** (p3) [bug] (added 2026-12-31) In a block quote, a row whose cells wrap, or that has too
+- [x] **A table row drawn whole loses a quote's text color.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 21:19) In a block quote, a row whose cells wrap, or that has too
   few or too many cells, has the color of plain text: render-markdown draws it from the cells' own highlights, without the quote's.
+  Done in 0.58.5: render-markdown notes a highlight of several lines on the first of them only; `M.color_quoted_rows()` adds the quote's to the others.
+- [ ] **Links in a table row drawn whole cannot be clicked.** (p3) [bug] (added 2026-12-31) Where a row's cells wrap, or it has too few or too many, its
+  links are colored but have no OSC 8 target (in 0.58.1 too). The row is virtual text, which cannot carry an extmark's `url`; nvcat would have to
+  mark the link in the highlight and put the target in when it writes the cells.
 
 ## Pager keys and display
 
@@ -198,7 +202,7 @@ Reviewed: 2026-12-31
 - [ ] **neovim#43655 rewrites the hook that `index_conceal` patches.** (p3) [chore] (added 2026-12-31) The open pull request drops `_on_conceal_line`, adds conceal for 32 rows at a time and lets a
   long parse go on asynchronously. If it lands in 0.14, `index_conceal` may be unnecessary, or serve single rows nobody asks for, and
   `_ts_force_sync_parsing` may mean something else. When it merges, run `benchmarks/compare` with `NVCAT_HIGHLIGHT_INDEX=0` and drop the index if it no longer pays.
-  Checked 2026-12-31 with a build of the pull request (a11f4a7), still open: the index turns itself off, 72 files print the same, and
+  Checked 2026-12-31 with a build of the pull request (a11f4a7, and ffe5913 but for speed), still open: the index turns itself off, 72 files print the same, and
   `_ts_force_sync_parsing` still forces one parse. It is as fast without the index as today's 0.14 with it (benchmarks/large.md 1223 and 1232 ms; today's
   without it 1817 ms). So once it merges and nvcat asks for a 0.14 with it, `index_conceal`, `parse_ahead` and their tests can go.
 - [ ] **fzf did not exit on Esc once in CI.** (p3) [bug] (added 2026-12-31) In the run for 0.58.4, on Neovim 0.12.6 (`fzf: scrolling, file changes...`):
