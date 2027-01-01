@@ -95,6 +95,22 @@ def links():
   print("ok fzf passes OSC 8 hyperlinks with their id", flush=True)
 
 
+def describe_hang():
+  """Whether fzf lost the key or hangs, which has happened in CI only: its processes, its answer to a key, its goroutines."""
+  def answer(seconds=1):
+    start, end = len(captured), time.monotonic() + seconds
+    while time.monotonic() < end and read(0.05):
+      pass
+    return bytes(captured[start:])
+
+  print(subprocess.run(["ps", "-eo", "pid,ppid,stat,etimes,wchan:20,args", "--forest"], capture_output=True, text=True).stdout)
+  os.write(master, b"z")
+  print("fzf's answer to a key:", answer()[:300])
+  if fzf.poll() is None:
+    fzf.send_signal(signal.SIGQUIT)  # Go prints the stack of every goroutine.
+    print(answer(2).decode(errors="replace")[-20000:])
+
+
 def press(keys):
   """Send keys, then Ctrl-L (fzf's clear-screen): fzf repaints only changed cells, which can split a marker
   across escape sequences, so force a full repaint before searching the output."""
@@ -134,6 +150,7 @@ try:
   deadline = time.monotonic() + 10
   while fzf.poll() is None:
     if time.monotonic() > deadline:
+      describe_hang()
       raise SystemExit("fzf did not exit after ESC")
     if not read(0.1):
       time.sleep(0.1)

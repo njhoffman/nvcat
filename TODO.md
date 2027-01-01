@@ -201,6 +201,10 @@ Reviewed: 2026-12-31
   Checked 2026-12-31 with a build of the pull request (a11f4a7), still open: the index turns itself off, 72 files print the same, and
   `_ts_force_sync_parsing` still forces one parse. It is as fast without the index as today's 0.14 with it (benchmarks/large.md 1223 and 1232 ms; today's
   without it 1817 ms). So once it merges and nvcat asks for a 0.14 with it, `index_conceal`, `parse_ahead` and their tests can go.
+- [ ] **fzf did not exit on Esc once in CI.** (p3) [bug] (added 2026-12-31) In the run for 0.58.4, on Neovim 0.12.6 (`fzf: scrolling, file changes...`):
+  fzf 0.74.5 was still there 10 s after the key, on a machine that was not slow. Not reproduced in about 90 runs of the test, some with the key
+  sent during a render, nor in 451 of the same keys with `cat` as the preview. On a failure the test now prints fzf's processes, its answer to a
+  key and its goroutines: read those first, to tell a lost key from a hang, and nvcat's part from fzf's.
 
 ## Terminal safety
 
