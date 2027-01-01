@@ -296,6 +296,38 @@ PY
   ! grep -q '|' got
 }
 
+@test "table rows with too few or too many cells are drawn as GitHub does: filled up, or without the cells past the header's" {
+  cd "$BATS_TEST_TMPDIR"
+  printf '%s\n' '| name | **note** | n |' '|:-----|:--------:|--:|' '| one |' '| `two` | **b** | 2 | dropped |' '| three | 3' '4 | [l](u) | 4 | dropped' \
+    '| five | words that do not fit in the width of this screen |' '| six | 6 | 6 |' '' 'end' > uneven.md
+  printf '%s\n' '| name | **note** | n |' '|:-----|:--------:|--:|' '| one |  |  |' '| `two` | **b** | 2 |' '| three | 3 |  |' '| 4 | [l](u) | 4 |' \
+    '| five | words that do not fit in the width of this screen |  |' '| six | 6 | 6 |' '' 'end' > even.md
+  # Every character with its color, but a space's foreground.
+  visible() {
+    python3 -c 'import re, sys
+style = ""
+for line in sys.stdin.read().split("\n"):
+  cells = []
+  for sequence, character in re.findall(r"\x1b\[([0-9;]*)m|(.)", line):
+    style = style if character else sequence
+    cells += [character if character == " " else character + style] if character else []
+  print("|".join(cells).rstrip("| "))'
+  }
+  for columns in 100 40; do
+    "$NVCAT" --paging=never --color=always --columns $columns even.md | visible > expected
+    "$NVCAT" --paging=never --color=always --columns $columns uneven.md | visible > got
+    cmp got expected || { "$NVCAT" --paging=never --color=never --columns $columns uneven.md; return 1; }
+  done
+  ! "$NVCAT" --paging=never --color=never --columns 100 uneven.md | grep '[|]\|dropped'
+  # In a quote, by the text: a row that is drawn whole does not have the quote's color.
+  printf '%s\n' '> | a | b |' '> |---|---|' '> | 1 |' '> | 1 | 2 | dropped |' '' 'end' > quoted.md
+  sed -e 's/| 1 |$/| 1 |  |/' -e 's/ dropped |$//' quoted.md > quoted-even.md
+  diff <("$NVCAT" --paging=never --color=never --columns 40 quoted.md) <("$NVCAT" --paging=never --color=never --columns 40 quoted-even.md)
+  # A line without any pipe is the text below the table.
+  printf '%s\n' '| a | b |' '|---|---|' '| 1 | 2 |' 'text' > text.md
+  [ "$("$NVCAT" --paging=never --color=never --columns 40 text.md | tail -n 1)" = text ]
+}
+
 @test "table rows without a first or a last pipe are drawn as with them" {
   # Each table with all its pipes, and the same with outer ones left out: every character, and the color of each but a space.
   # No spare spaces in the last column: before a pipe they widen it, unless the config trims cells, and without one they are no part of it.

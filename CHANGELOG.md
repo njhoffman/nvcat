@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.4] - 2026-12-31
+
+### Fixed
+
+- Table rows with fewer cells than the header are filled up with empty ones, and cells past the header's are left out, as GitHub does. Such rows
+  were raw Markdown. In the pager, selecting a row shows all of its text (Neovim 0.13 and later).
+
 ## [0.58.3] - 2026-12-31
 
 ### Changed

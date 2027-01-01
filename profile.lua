@@ -950,7 +950,7 @@ function M.open_tables()
   local loaded, Render = pcall(require, "render-markdown.render.markdown.table")
   local has_env, env = pcall(require, "render-markdown.lib.env")
   if not (found and loaded and has_env and type(Parser) == "table" and type(Render) == "table"
-    and type(Parser.row_parts) == "function" and type(Render.row) == "function" and type(Render.shift) == "function"
+    and type(Parser.row_parts) == "function" and type(Parser.row) == "function" and type(Render.row) == "function" and type(Render.shift) == "function"
     and type(Render.row_fits) == "function" and type(vim.tbl_get(env, "win", "width")) == "function") then
     return
   end
@@ -999,6 +999,9 @@ function M.open_tables()
   end
 
   function Render:row(row)
+    if row.nvcat_uneven then
+      return -- The table does not fit the screen, and no cell is drawn apart from its text.
+    end
     local pipes = row.pipes
     row.pipes = vim.tbl_filter(function(pipe) return not pipe.nvcat_missing end, pipes)
     if #row.pipes < #pipes then
@@ -1036,7 +1039,40 @@ function M.open_tables()
     })
   end
 
+  -- GitHub fills up a row that has fewer cells than the header with empty ones, and leaves out those past it. render-markdown draws a row whose
+  -- cells wrap from its cells alone, so have it draw these that way. Not a line without any pipe, which most often is the text below a table.
+  local parse_row = Parser.row
+  function Parser:row(node, columns)
+    local row = parse_row(self, node, columns)
+    if row or not self.config.wrap or self.context.conceal.level < 2 then
+      return row
+    end
+    local parts = self:row_parts(node, "pipe_table_cell")
+    if not parts then
+      return nil
+    end
+    local count = math.min(#parts.cells, columns)
+    self.row_parts = function() -- Of this parser alone, for this call.
+      return { pipes = vim.list_slice(parts.pipes, 1, count + 1), cells = vim.list_slice(parts.cells, 1, count) }
+    end
+    local ok, uneven = pcall(parse_row, self, node, count)
+    self.row_parts = nil
+    if not ok or not uneven then
+      return nil
+    end
+    local last = uneven.cells[count].node
+    for column = count + 1, columns do
+      local empty = { type = last.type, text = "", start_row = last.start_row, end_row = last.end_row, start_col = last.end_col, end_col = last.end_col }
+      uneven.cells[column] = { node = empty, width = 0, space = { left = 0, right = 0 } }
+    end
+    uneven.nvcat_uneven = true
+    return uneven
+  end
+
   function Render:row_fits(row)
+    if row.nvcat_uneven then
+      return false
+    end
     local missing = #vim.tbl_filter(function(pipe) return pipe.nvcat_missing end, row.pipes)
     if missing == 0 then
       return row_fits(self, row)

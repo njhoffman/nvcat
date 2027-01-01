@@ -143,8 +143,12 @@ Reviewed: 2026-12-31
   in the raw text. Decide: keep it, or show it raw only for a search or in visual mode.
   Done in 0.58.3: raw only for a search match under the cursor and in visual mode. render-markdown's way to hide such rows made paging skip most of a
   long table, so the pager draws them in their place (`M.show_replaced_rows()`), which needs Neovim 0.13. Before it, both are as they were.
-- [~] **Table rows with too few or too many cells are shown raw.** (p3) [bug] (added 2026-12-31) GitHub fills up a short row with empty
+- [x] **Table rows with too few or too many cells are shown raw.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:54) GitHub fills up a short row with empty
   cells and drops what is too much; render-markdown leaves such a row out of the table, which breaks its box.
+  Done in 0.58.4: `M.open_tables()` gives render-markdown a row with the header's number of cells, and has it drawn as one whose cells wrap. A line
+  without any pipe stays text: GitHub makes a row of it, but it most often is the text below a table.
+- [ ] **A table row drawn whole loses a quote's text color.** (p3) [bug] (added 2026-12-31) In a block quote, a row whose cells wrap, or that has too
+  few or too many cells, has the color of plain text: render-markdown draws it from the cells' own highlights, without the quote's.
 
 ## Pager keys and display
 
