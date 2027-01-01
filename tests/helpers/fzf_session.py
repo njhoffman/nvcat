@@ -104,7 +104,18 @@ def describe_hang():
     return bytes(captured[start:])
 
   print(subprocess.run(["ps", "-eo", "pid,ppid,stat,etimes,wchan:20,args", "--forest"], capture_output=True, text=True).stdout)
+  def terminal():
+    """Its modes, and the bytes that are written to it and not read."""
+    modes = termios.tcgetattr(master)
+    unread = struct.unpack("i", fcntl.ioctl(slave_again, termios.FIONREAD, b"\0" * 4))[0]
+    return (f"input {modes[0]:#x}, local {modes[3]:#x} (canonical: {bool(modes[3] & termios.ICANON)}), VMIN {modes[6][termios.VMIN]!r}, "
+            f"VTIME {modes[6][termios.VTIME]!r}, foreground group {os.tcgetpgrp(master)} (fzf: {fzf.pid}), unread {unread}")
+
+  slave_again = os.open(os.ptsname(master), os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+  print("terminal before a key:", terminal())
   os.write(master, b"z")
+  time.sleep(0.3)
+  print("terminal after it:", terminal())
   print("fzf's answer to a key:", answer()[:300])
   if fzf.poll() is None:
     fzf.send_signal(signal.SIGQUIT)  # Go prints the stack of every goroutine.
