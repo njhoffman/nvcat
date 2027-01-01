@@ -29,28 +29,30 @@ process = subprocess.Popen(["zsh", "-f", "-i"], stdin=slave, stdout=slave, stder
 os.close(slave)
 
 
-def read_until_quiet(seconds=0.5, limit=20):
-  output, last, start = bytearray(), time.monotonic(), time.monotonic()
-  while time.monotonic() - last < seconds and time.monotonic() - start < limit:
+def read_until(pattern, limit=30):
+  """What zsh prints up to a match of pattern, which is returned; None when it does not come."""
+  output, end = b"", time.monotonic() + limit
+  while time.monotonic() < end:
     if select.select([master], [], [], 0.05)[0]:
       output += os.read(master, 65536)
-      last = time.monotonic()
-  return output.decode(errors="replace")
+      found = re.search(pattern, re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", output.decode(errors="replace")), re.M)
+      if found:
+        return found
+  return None
 
 
-# The widget prints the buffer itself, so nothing has to be scraped from redraws.
+# The widget prints the buffer itself, so nothing has to be scraped from redraws. zsh echoes this line, so what is waited for
+# is not in it as such.
 os.write(master, (f"bindkey -e; autoload -Uz compinit; compinit -u -D; source {script}; unsetopt zle_bracketed_paste; "
-                  "nvcat_dump() { zle -I; print -r -- \"BUFFER=$BUFFER\"; BUFFER=; }; zle -N nvcat_dump; "
-                  "bindkey '^X' nvcat_dump\n").encode())
-read_until_quiet(1.5)
+                  "nvcat_dump() { zle -I; print -r -- \"BUFFER\"=\"$BUFFER<\"; BUFFER=; }; zle -N nvcat_dump; "
+                  "bindkey '^X' nvcat_dump; print SET\"\"UP\n").encode())
+if not read_until("^SETUP\r?$[^$]*READY> "):
+  process.kill()
+  sys.exit("zsh did not start")
 for line in typed:
-  os.write(master, line.encode())
-  read_until_quiet(0.2)
-  os.write(master, b"\t")
-  read_until_quiet(2.0)  # Completion may run nvcat, slow on a busy machine; it prints nothing meanwhile.
-  os.write(master, b"\x18")
-  output = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", read_until_quiet(0.5))
-  found = re.findall(r"BUFFER=(.*?)\r?$", output, re.M)
-  print(found[-1] if found else "(nothing)")
+  # zsh takes the keys in turn, so the widget runs when the completion is done, however long that took.
+  os.write(master, line.encode() + b"\t\x18")
+  found = read_until("BUFFER=(.*?)<\r?$")
+  print(found[1] if found else "(nothing)")
 process.kill()
 process.wait()
