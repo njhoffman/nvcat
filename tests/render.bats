@@ -271,6 +271,31 @@ PY
   show --highlight-line 3 --lines 20 wrapped.md | grep -q '^| one | first cell'
 }
 
+@test "a table row of empty cells is drawn, and what follows it is still Markdown; a header alone has a bottom border" {
+  cd "$BATS_TEST_TMPDIR"
+  show() { "$NVCAT" --paging=never --color=never --columns 40 "$1"; }
+  # The Markdown parser fails on such a row. As the same table with a letter in the cell, but for the letter.
+  for empty in '|   |   |' '| | |'; do
+    printf '%s\n' '# Top' '' '| A | B |' '|---|---|' '| a | b |' "$empty" '| c | d |' '' '> | q | r |' '> |---|---|' '> | 1 | 2 |' '> |  |  |' '' \
+      '# AFTER' '' '- item' > empty.md
+    sed -e 's/^|[[:space:]]*|[[:space:]]*|$/| X |   |/' -e 's/^> |  |  |$/> | X |  |/' empty.md > letter.md
+    show letter.md | tr X ' ' > expected
+    show empty.md > got
+    diff got expected
+  done
+  printf '%s\n' '| A | B |' '|---|---|' '| a | b |' $'|\t| |' '' '# AFTER' > tab.md
+  show tab.md > got
+  ! grep -q '[|#]' got
+  # A cell without a space costs only its own row.
+  printf '%s\n' '| A | B | C |' '|---|---|---|' '| a | b | c |' '|x|||' '| d | e | f |' '' '# AFTER' > none.md
+  show none.md > got
+  grep -q '│ d │ e │ f │' got && ! grep -q '# AFTER' got
+  printf '%s\n' 'text' '' '| A | B |' '|---|---|' '' 'end' '' '| a header too long for the screen | another that is also too long |' '|---|---|' '' 'end' > header.md
+  show header.md > got
+  [ "$(grep -c '[└╰].*[┘╯]' got)" -eq 2 ]
+  ! grep -q '|' got
+}
+
 @test "table rows without a first or a last pipe are drawn as with them" {
   # Each table with all its pipes, and the same with outer ones left out: every character, and the color of each but a space.
   # No spare spaces in the last column: before a pipe they widen it, unless the config trims cells, and without one they are no part of it.

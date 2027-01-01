@@ -522,6 +522,78 @@ function M.filter_link_urls(schemes)
   end
 end
 
+-- The lines of a Markdown text with letters in the empty cells that its parser fails on, and as long as before; nil when it has none.
+local function mend_rows(lines)
+  local mended, in_table, before = nil, false, ""
+  for number, line in ipairs(lines) do
+    local start = line:match("^[%s>]*()")
+    local row = line:sub(start)
+    if row == "" then
+      in_table = false
+    elseif not in_table then
+      in_table = before:find("|", 1, true) and row:find("|", 1, true) and row:find("^[|:%s%-]+$") and row:find("-", 1, true) and true or false
+    else
+      local cells = row
+      if cells:find("^[|%s]+$") then
+        cells = cells:gsub("|%s", "|x", 1)
+      end
+      cells = (" " .. cells):gsub("([^\\|]|)(|+)", function(pipe, more) return pipe .. ("x"):rep(#more) end):sub(2)
+      if cells ~= row then
+        mended = mended or vim.list_slice(lines)
+        mended[number] = line:sub(1, start - 1) .. cells
+      end
+    end
+    before = row
+  end
+  return mended
+end
+
+-- The Markdown parser fails on a table row whose cells are all empty, and on a cell without even a space. The rest of the table and much of
+-- what follows it are then no Markdown either. Where a parse has failed, parse the text with letters in such cells: it is as long, so the
+-- tree fits the document, and all else is read from the document itself.
+function M.mend_tables()
+  local ok, LanguageTree = pcall(require, "vim.treesitter.languagetree")
+  if not ok or type(LanguageTree.new) ~= "function" then
+    return
+  end
+  local new = LanguageTree.new
+  function LanguageTree.new(source, lang, ...)
+    local self = new(source, lang, ...)
+    local parser = self._parser
+    if lang ~= "markdown" or type(parser) ~= "userdata" then
+      return self
+    end
+    local proxy = setmetatable({}, { __index = function(methods, name)
+      local method = parser[name]
+      methods[name] = type(method) == "function" and function(_, ...) return method(parser, ...) end or method
+      return methods[name]
+    end })
+    function proxy:parse(old, text, include_bytes, timeout)
+      local result = { parser:parse(old, text, include_bytes, timeout) }
+      if not result[1] or not result[1]:root():has_error() then
+        return unpack(result)
+      end
+      local lines = type(text) == "number" and vim.api.nvim_buf_get_lines(text, 0, -1, false) or vim.split(text, "\n", { plain = true })
+      local mended = mend_rows(lines)
+      if not mended then
+        return unpack(result)
+      end
+      if type(text) == "number" then
+        for number, line in ipairs(mended) do
+          mended[number] = line:gsub("\n", "\0") -- As Neovim keeps a NUL in a line.
+        end
+        mended[#mended + 1] = ""
+      end
+      if parser.set_timeout then -- 0.11. Not in parts: the next one would go on with the other text.
+        parser:set_timeout(0)
+      end
+      return parser:parse(old, table.concat(mended, "\n"), include_bytes)
+    end
+    self._parser = proxy
+    return self
+  end
+end
+
 -- Neovim visits the languages injected into a text in the order of a hash table, which differs from one process to the next. Where two
 -- color the same text, as doxygen and comment do in a C++ comment, so did the colors. Visit them by name.
 function M.order_injections()
@@ -669,6 +741,7 @@ function M.setup(channel, paths)
     M.filter_link_urls(paths.link_schemes)
   end
   M.order_injections()
+  M.mend_tables()
   M.conceal_index = M.index_conceal()
   start = lap("setup: highlighter index", start)
   if paths.background and vim.o.background ~= paths.background then
@@ -727,6 +800,7 @@ function M.setup(channel, paths)
   require("render-markdown").setup(config)
   dofile(paths.render_markdown .. "/plugin/render-markdown.lua")
   M.open_tables()
+  M.border_headers()
   if M.channel then
     M.show_replaced_rows()
   end
@@ -756,6 +830,31 @@ function M.tune_markdown_queries()
   rewrite_query("markdown", "highlights", function(text)
     return (text:gsub('%(#set! conceal_lines ""%)', ""))
   end)
+end
+
+-- render-markdown draws a table's bottom border below its last row, and none when the header is all there is.
+function M.border_headers()
+  local loaded, Render = pcall(require, "render-markdown.render.markdown.table")
+  if not loaded or type(Render) ~= "table" or type(Render.run) ~= "function" or type(Render.border_row) ~= "function" then
+    return
+  end
+  local run = Render.run
+  function Render:run()
+    run(self)
+    local data = self.data
+    local rows = 0
+    self.node:for_each_child(function(child)
+      rows = rows + (child.type == "pipe_table_row" and 1 or 0)
+    end)
+    if rows > 0 or not self.config.border_enabled or not data.layout.valid or not self:border_equal(data.rows[1]) then
+      return
+    end
+    local lines -- Those drawn in place of a delimiter row that is too wide, which hide what is attached to it.
+    for _, mark in ipairs(self.marks:get()) do
+      lines = mark.replace and mark.start_row == data.delim.start_row and mark.replace or lines
+    end
+    self:border_row({ node = data.delim }, "below", lines)
+  end
 end
 
 -- GitHub draws table rows without a first or a last pipe, and Tree-sitter reads them, but render-markdown leaves such a row, and a table
