@@ -167,6 +167,37 @@ link_targets() {
   grep -ao $'\e]8;id=[0-9]*;[^\e]*' <<<"$1" | sed 's/^.*;//' | LC_ALL=C sort -u
 }
 
+@test "links in a table row that is drawn whole have their targets, and keep the color of their underline" {
+  cat > "$BATS_TEST_TMPDIR/theme.lua" <<'EOF'
+return { apply = function()
+  vim.api.nvim_set_hl(0, "@markup.link.label", { underline = true, sp = "#010203" })
+end }
+EOF
+  doc=$BATS_TEST_TMPDIR/wrapped.md
+  printf '%s\n' '| a | b |' '|---|---|' '| [one](http://a.example/) | words and **[two](http://b.example/) bold** that do not fit, <http://c.example/> |' \
+    '| [one](http://a.example/) |' '| [bad](javascript:alert) | 2 | 3 |' '' '> | a | b |' '> |---|---|' '> | [quoted](http://d.example/) |' > "$doc"
+  printf '| [evil](http://e.example/\e]0;PWNED\a) |\n' >> "$doc"
+  # The text of each link and its target, in order.
+  linked() {
+    "$NVCAT" --paging=never --color=always --hyperlinks always --all "$@" | python3 -c 'import re, sys
+text = sys.stdin.buffer.read().decode(errors="replace")
+assert "\x1b]0;" not in text and "\x07" not in text
+for target, label in re.findall(r"\x1b\]8;id=\d+;([^\x1b]+)\x1b\\(.*?)\x1b\]8;;", text):
+  print(target, re.sub(r"\x1b\[[0-9;:]*m", "", label))'
+  }
+  expected='http://a.example/ one
+http://b.example/ two
+http://c.example/ http://c.example/
+http://a.example/ one
+http://d.example/ quoted'
+  for columns in 120 50; do
+    got=$(linked --columns "$columns" "$doc")
+    [ "$got" = "$expected" ] || { echo "$columns: $got"; return 1; }
+  done
+  NVCAT_THEME=$BATS_TEST_TMPDIR/theme.lua run --separate-stderr "$NVCAT" --paging=never --hyperlinks always --columns 50 --all "$doc"
+  [ "$(grep -o '58:2::[0-9:]*' <<<"$output" | sort -u)" = '58:2::1:2:3' ] || { grep -o '58:2::[0-9:]*' <<<"$output" | sort -u; return 1; }
+}
+
 @test "only allowed URL schemes become hyperlinks, whatever their case, and link text always shows" {
   doc=$BATS_TEST_TMPDIR/schemes.md
   printf '%s\n\n' '[plain](http://a.example/)' '[secure](HTTPS://b.example/)' '[mail](mailto:c@example.com)' \

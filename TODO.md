@@ -150,9 +150,11 @@ Reviewed: 2026-12-31
 - [x] **A table row drawn whole loses a quote's text color.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 21:19) In a block quote, a row whose cells wrap, or that has too
   few or too many cells, has the color of plain text: render-markdown draws it from the cells' own highlights, without the quote's.
   Done in 0.58.5: render-markdown notes a highlight of several lines on the first of them only; `M.color_quoted_rows()` adds the quote's to the others.
-- [ ] **Links in a table row drawn whole cannot be clicked.** (p3) [bug] (added 2026-12-31) Where a row's cells wrap, or it has too few or too many, its
+- [x] **Links in a table row drawn whole cannot be clicked.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 22:50) Where a row's cells wrap, or it has too few or too many, its
   links are colored but have no OSC 8 target (in 0.58.1 too). The row is virtual text, which cannot carry an extmark's `url`; nvcat would have to
   mark the link in the highlight and put the target in when it writes the cells.
+  Done in 0.58.6 for printed output and previews: `M.link_drawn_rows()` marks a link's cells with an underline color of its own, and nvcat_cli.py puts the
+  target in its place. Not in the pager, which Neovim draws: it takes a `url` only for buffer text or text laid over it, and refuses one in `nvim_set_hl`.
 
 ## Pager keys and display
 
@@ -209,6 +211,9 @@ Reviewed: 2026-12-31
   fzf 0.74.5 was still there 10 s after the key, on a machine that was not slow. Not reproduced in about 90 runs of the test, some with the key
   sent during a render, nor in 451 of the same keys with `cat` as the preview. On a failure the test now prints fzf's processes, its answer to a
   key and its goroutines: read those first, to tell a lost key from a hang, and nvcat's part from fzf's.
+  Caught once locally since, in about 790 runs in containers: fzf does not hang. All its goroutines wait for something to do, the one that reads the keys in
+  a blocking `read()` of the terminal, and neither Esc nor a `z` 10 s later reaches it. No preview process was left. nvcat changes the terminal's modes
+  only in the foreground, which a preview is not. The test now also prints the terminal's modes and its unread bytes: see whether it is in canonical mode.
 
 ## Terminal safety
 

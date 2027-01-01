@@ -433,6 +433,7 @@ class Renderer:
     self.stderr = tempfile.TemporaryFile(dir=temporary)
     self.grid = []
     self.highlights = {0: {}}
+    self.links = {}  # By the underline color that marks them: links in text that Neovim gives no target.
     self.defaults = [-1, -1, -1]
     self.ready = []
     self.responses = {}
@@ -517,6 +518,9 @@ class Renderer:
         name, arguments = message[1:]
         if name == "nvcat_ready":
           self.ready.append(arguments[0])
+        elif name == "nvcat_link":
+          marker, url, special = arguments
+          self.links[marker] = {"url": url, "special": special}
         elif name == "nvim_error_event":
           self.errors.append(concise(arguments))
         elif name == "redraw":
@@ -554,7 +558,8 @@ class Renderer:
             if top <= source_row < bottom and left <= source_column < right else BLANK
           )
     elif name == "hl_attr_define":
-      self.highlights[args[0]] = args[1]
+      # In place of the color that link_drawn_rows() in profile.lua marks a link with: its target, and the color of its underline.
+      self.highlights[args[0]] = {**args[1], **self.links.get(args[1].get("special"), {})}
     elif name == "default_colors_set":
       self.defaults = args[:3]
     elif name == "flush":

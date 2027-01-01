@@ -889,6 +889,7 @@ function M.setup(channel, paths)
   M.open_tables()
   M.border_headers()
   M.color_quoted_rows()
+  M.link_drawn_rows()
   M.show_replaced_rows()
   start = lap("setup: render-markdown", start)
   M.tune_markdown_queries()
@@ -951,6 +952,82 @@ function M.color_quoted_rows()
       end
     end
     return found
+  end
+end
+
+-- Such a row is virtual text, which Neovim gives no link target. Printed output is written from the cells' highlights, so mark a link's cells there:
+-- with an underline color of its own, whose target and the color it replaces nvcat_cli.py is told. Neovim draws the pager itself: no targets there.
+function M.link_drawn_rows()
+  local loaded, display = pcall(require, "render-markdown.lib.display")
+  if not M.channel or not loaded or type(display) ~= "table" or type(display.line) ~= "function" then
+    return
+  end
+  local most, marker = 10000, 0xf0f000 -- Neovim has room for 20,000 highlight groups. A color is never used for a second target.
+  local function group(url, color)
+    M.links = M.links or { count = 0 } -- Of this document: the next one uses the groups again.
+    local key = color .. " " .. url
+    if not M.links[key] then
+      if M.links.count == most or marker == 0xffffff then
+        return nil
+      end
+      M.links.count, marker = M.links.count + 1, marker + 1
+      M.links[key] = "NvcatLink" .. M.links.count
+      vim.rpcnotify(M.channel, "nvcat_link", marker, url, tonumber(color:sub(2), 16) or -1)
+      vim.api.nvim_set_hl(0, M.links[key], { sp = marker })
+    end
+    return M.links[key]
+  end
+
+  -- The links on a row: their columns and url, which the highlights query sets as the highlighter reads it.
+  local function links(buf, row)
+    local found = {}
+    local query = vim.treesitter.query.get("markdown_inline", "highlights")
+    local parser = query and vim.treesitter.highlighter.active[buf] and vim.treesitter.get_parser(buf, nil, { error = false })
+    if not parser then
+      return found
+    end
+    parser:for_each_tree(function(tree, language_tree)
+      local first, _, last = tree:root():range()
+      if language_tree:lang() ~= "markdown_inline" or row < first or row > last then
+        return
+      end
+      for id, node, metadata, match in query:iter_captures(tree:root(), buf, row, row + 1) do
+        local url = metadata[id] and metadata[id].url
+        if type(url) == "number" then
+          local target = match:captures()[url]
+          url = target and vim.treesitter.get_node_text(target[1], buf, { metadata = metadata[url] })
+        end
+        local start_row, start_col, end_row, end_col = node:range()
+        if url and start_row == row and end_row == row then
+          found[#found + 1] = { start_col, end_col, url = url }
+        end
+      end
+    end)
+    return found
+  end
+
+  local line = display.line
+  function display.line(context, body)
+    local highlights = context.highlights
+    if not body.text:find("[%[<]") or type(highlights.line) ~= "function" then
+      return line(context, body)
+    end
+    local row = highlights:line(body.start_row)
+    local groups = vim.list_extend({}, row.groups)
+    for _, link in ipairs(links(context.buf, body.start_row)) do
+      if link[1] >= body.start_col and link[2] <= body.end_col then
+        local color = ""
+        for _, other in ipairs(row.groups) do
+          if other[1] <= link[1] and link[1] < other[2] and type(other.highlight) == "string" then
+            local special = vim.fn.synIDattr(vim.fn.synIDtrans(vim.fn.hlID(other.highlight)), "sp#", "gui")
+            color = special ~= "" and special or color
+          end
+        end
+        groups[#groups + 1] = { link[1], link[2], priority = math.huge, highlight = group(link.url, color) }
+      end
+    end
+    local marked = setmetatable({ groups = groups }, { __index = row })
+    return line(setmetatable({ highlights = { line = function() return marked end } }, { __index = context }), body)
   end
 end
 
@@ -1365,7 +1442,7 @@ end
 
 function M.open(path, line, token, spec, syntax, viewport, display)
   M.token = token
-  M.centered, M.centerings = nil, nil
+  M.centered, M.centerings, M.links = nil, nil, nil
   M.page_line = nil
   vim.v.errmsg = ""
   -- A few rows more than the screen: the highlighter asks for one or two past it, and would parse those asynchronously.

@@ -427,3 +427,16 @@ started() {
   [ "$(stat_of previews)" -eq 4 ]
   [ "$(wc -l < table.alone)" -eq 3 ]
 }
+
+@test "links in wrapped table rows have their own document's targets, also when it comes again" {
+  cd "$BATS_TEST_TMPDIR"
+  export FZF_PREVIEW_COLUMNS=40
+  for name in one two; do
+    printf '| a | b |\n|---|---|\n| [%s](http://%s.example/) | words that take more than one line here, and [more](http://more.example/) |\n' $name $name > $name.md
+    NVCAT_WORKER=0 "$NVCAT" $name.md > $name.alone
+    grep -q ";http://$name.example/" $name.alone
+  done
+  started
+  for name in one two one two; do "$NVCAT" $name.md | cmp - $name.alone; done
+  [ "$(stat_of previews)" -eq 4 ]
+}

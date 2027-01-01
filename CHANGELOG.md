@@ -6,6 +6,13 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.6] - 2026-12-31
+
+### Fixed
+
+- Links in a table row whose cells wrap, or that has too few or too many of them, can be clicked in printed output and previews. In the pager they
+  still cannot.
+
 ## [0.58.5] - 2026-12-31
 
 ### Fixed
