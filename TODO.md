@@ -130,15 +130,20 @@ Reviewed: 2026-12-31
   where render-markdown puts it. Where the header's cells must wrap, the whole header stays raw. Reproduced with `| a | b |` tables too.
   Done in 0.58.2: `M.show_above()` and `M.show_first()` have Neovim show those lines (`topfill`). The raw header was render-markdown's rule for the
   row with the cursor, which printed output now leaves out (`M.show_replaced_rows()`); it also hit `--start-line` on any wrapped row.
-- [ ] **A table row with only empty cells breaks the table and what follows.** (p2) [bug] (added 2026-12-31) With `|   |   |   |` as a row, all the
+- [x] **A table row with only empty cells breaks the table and what follows.** (p2) [bug] (added 2026-12-31) (done 2026-12-31 18:24) With `|   |   |   |` as a row, all the
   table's rows are raw, and so is the next heading. The Markdown grammar makes an ERROR node of it (reproduced in plain Neovim, with its own
   parser and with an installed one), so the fix belongs there; see whether the tree can be parsed around it until then.
-- [ ] **A table without rows has no bottom border.** (p3) [bug] (added 2026-12-31) GitHub shows a header alone as a table. render-markdown draws the bottom
+  Done in 0.58.3: where a parse fails, `M.mend_tables()` has the parser read such cells with a letter in them, in a text of the same length. A cell
+  without even a space (`|x|||`) leaves only its own row raw.
+- [x] **A table without rows has no bottom border.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:24) GitHub shows a header alone as a table. render-markdown draws the bottom
   border below the last row, and here the header is the first and the last.
-- [ ] **The pager shows a wrapped table row raw while the cursor is on it.** (p3) [bug] (added 2026-12-31) render-markdown does so on purpose, and with
+  Done in 0.58.3: `M.border_headers()`.
+- [x] **The pager shows a wrapped table row raw while the cursor is on it.** (p3) [bug] (added 2026-12-31) (done 2026-12-31 18:24) render-markdown does so on purpose, and with
   the cursor in the middle of the screen it happens while scrolling through such a table. A search match or a selection in the row shows only
   in the raw text. Decide: keep it, or show it raw only for a search or in visual mode.
-- [ ] **Table rows with too few or too many cells are shown raw.** (p3) [bug] (added 2026-12-31) GitHub fills up a short row with empty
+  Done in 0.58.3: raw only for a search match under the cursor and in visual mode. render-markdown's way to hide such rows made paging skip most of a
+  long table, so the pager draws them in their place (`M.show_replaced_rows()`), which needs Neovim 0.13. Before it, both are as they were.
+- [~] **Table rows with too few or too many cells are shown raw.** (p3) [bug] (added 2026-12-31) GitHub fills up a short row with empty
   cells and drops what is too much; render-markdown leaves such a row out of the table, which breaks its box.
 
 ## Pager keys and display

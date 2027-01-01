@@ -6,6 +6,19 @@ annotated `vMAJOR.MINOR.PATCH` Git tags.
 
 ## [Unreleased]
 
+## [0.58.3] - 2026-12-31
+
+### Changed
+
+- The pager shows a table row whose cells wrap as raw Markdown only while it is selected, or has a match of the search under the cursor, and no
+  longer whenever the cursor is on it (Neovim 0.13 and later).
+
+### Fixed
+
+- Paging through a long table of wrapped rows no longer skips most of it (Neovim 0.13 and later).
+- A table row with only empty cells no longer turns the table and what follows it into raw Markdown.
+- A table that is only a header has a bottom border.
+
 ## [0.58.2] - 2026-12-31
 
 ### Fixed

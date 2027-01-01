@@ -328,6 +328,20 @@ LUA
     session steps "$DOCUMENT" "$BATS_TEST_TMPDIR/table.md" --paging=always  # The helper opens the last file first.
 }
 
+@test "a long table of wrapped rows scrolls row by row; a row's own text shows for a search and a selection only" {
+  "${NVCAT_NVIM:-nvim}" --headless --clean +'exe has("nvim-0.13") ? "cquit 0" : "cquit 1"' || skip "Neovim before 0.13 wraps concealed text too"
+  local table=$BATS_TEST_TMPDIR/table.md
+  { printf '# PAGER_TOP\n\n| n | text |\n|---|---|\n'
+    for i in $(seq 1 25); do echo "| R$i | this row has more words than there is room for on a line, so that it has to take two, number$i |"; done
+    printf '\nEND\n'; } > "$table"
+  for keys in '["f", null], ["f", null], ["f", null], ["f", null], ["f", null], ["f", null]' \
+    '["9j", null], ["5j", null], ["5j", null], ["5j", null], ["5j", null], ["5j", null]'; do
+    PAGER_DUMP=$BATS_TEST_TMPDIR/dump PAGER_ABSENT='| R' PAGER_STEPS="[$keys, [\"q\", null]]" session steps "$table" --paging=always
+    [ "$(grep -ao 'number[0-9]*' "$BATS_TEST_TMPDIR/dump" | sort -u | wc -l)" -eq 25 ]
+  done
+  PAGER_STEPS='[["/number7\r", "| R7 |"], ["\u001b", "│"], ["V", "| R7 |"], ["\u001b", "│"], ["q", null]]' session steps "$table" --paging=always
+}
+
 @test "a g that waits long for its second key still edits nothing" {
   # Past Neovim's 'timeoutlen' of a second, gu was no longer the mapping to nothing but the command, which took the q as well.
   slow='["", null], ["", null], ["", null]'

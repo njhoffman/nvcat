@@ -54,15 +54,11 @@ function M.center()
   return false
 end
 
--- Show the virtual lines above the first line shown, which Neovim leaves out: those above the document's first line, such as a table's
--- border, and those drawn in place of a wrapped table row, which stand above the next row that is not hidden.
-function M.show_above()
-  local view = vim.fn.winsaveview()
-  -- A frame calls this up to three times, and the first call may have moved the view.
-  M.first = M.centered and view.topline or M.first or view.topline
-  local top, fill = M.first, 0
+-- The line that is on top of the screen when it shows the document from line first, and how many virtual lines are above it: those above
+-- the document's first line, such as a table's border, and those drawn in place of a wrapped table row, which stand above the next
+-- row that is not hidden.
+local function above(first)
   local decorator = M.rendered and require("render-markdown.core.ui").get(vim.api.nvim_get_current_buf())
-  local last = vim.api.nvim_buf_line_count(0)
   local replaced = {}
   for _, extmark in ipairs(decorator and decorator.get and decorator:get() or {}) do
     local mark = extmark:get()
@@ -70,6 +66,7 @@ function M.show_above()
       replaced[mark.start_row + 1] = #mark.replace
     end
   end
+  local top, fill, last = first, 0, vim.api.nvim_buf_line_count(0)
   while replaced[top] and top < last do
     fill = fill + replaced[top]
     top = top + 1
@@ -77,6 +74,15 @@ function M.show_above()
   if top == 1 then
     fill = vim.api.nvim_win_text_height(0, { start_row = 0, end_row = 0, end_vcol = 0 }).fill
   end
+  return top, fill
+end
+
+-- Show the virtual lines above the first line shown, which Neovim leaves out.
+function M.show_above()
+  local view = vim.fn.winsaveview()
+  -- A frame calls this up to three times, and the first call may have moved the view.
+  M.first = M.centered and view.topline or M.first or view.topline
+  local top, fill = above(M.first)
   M.above = fill
   if fill ~= view.topfill or top ~= view.topline then
     vim.fn.winrestview({ topline = top, topfill = fill, lnum = math.max(view.lnum, top) }) -- A cursor above would scroll back up.
@@ -86,42 +92,123 @@ end
 -- The same in the pager, for the document's first line alone. changed: only when what is above that line has changed, so that
 -- a rendering does not undo scrolling past it.
 function M.show_first(changed)
-  if vim.fn.line("w0") ~= 1 then
-    return
-  end
-  local fill = vim.api.nvim_win_text_height(0, { start_row = 0, end_row = 0, end_vcol = 0 }).fill
-  if changed and M.first_fill == fill then
+  local view = vim.fn.winsaveview()
+  local top, fill = above(1)
+  if view.topline > top or (changed and M.first_fill == fill) then
     return
   end
   M.first_fill = fill
-  if vim.fn.winsaveview().topfill < fill then
-    vim.fn.winrestview({ topfill = fill })
+  if view.topline < top or view.topfill < fill then
+    vim.fn.winrestview({ topline = top, topfill = fill })
   end
 end
 
--- render-markdown shows a wrapped table row as it is in the file while the cursor is on it, for editing it. In printed output the cursor
--- is on the first line shown, whatever that is. Only a line to highlight needs its own text.
+-- Whether a wrapped table row is to be seen as it is in the file, for what is marked in its text: the line to highlight, and in the
+-- pager the selected rows, and the cursor's while it has a match of the search.
+local function needs_text(row, mode)
+  local highlights = vim.api.nvim_create_namespace("nvcat_highlight")
+  if #vim.api.nvim_buf_get_extmarks(0, highlights, { row, 0 }, { row, 0 }, { limit = 1 }) > 0 then
+    return true
+  end
+  if M.channel then
+    return false
+  end
+  local cursor = vim.fn.line(".") - 1
+  if vim.list_contains({ "v", "V", "\22" }, mode) then
+    local start = vim.fn.line("v") - 1
+    return row >= math.min(start, cursor) and row <= math.max(start, cursor)
+  end
+  if row ~= cursor or vim.v.hlsearch == 0 then
+    return false
+  end
+  local pattern = vim.fn.getreg("/")
+  local function match(flags)
+    local ok, line = pcall(vim.fn.search, pattern, flags, cursor + 1)
+    return ok and line == cursor + 1
+  end
+  return pattern ~= "" and (match("cnW") or match("bnW"))
+end
+
+-- Whether Neovim wraps a line by what it shows of it, so that one whose text is all concealed takes one row: from 0.13.
+local function wraps_shown_text()
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { ("x"):rep(30) })
+  vim.api.nvim_buf_set_extmark(buf, vim.api.nvim_create_namespace("nvcat_rows"), 0, 0, { end_col = 30, conceal = "" })
+  local win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 0, col = 0, width = 10, height = 5, style = "minimal", hide = true,
+    noautocmd = true })
+  vim.wo[win].wrap, vim.wo[win].conceallevel = true, 3
+  local rows = vim.api.nvim_win_text_height(win, {}).all
+  vim.api.nvim_win_close(win, true)
+  vim.api.nvim_buf_delete(buf, { force = true })
+  return rows == 1
+end
+
+-- render-markdown hides a wrapped table row and draws it as virtual lines above the next row that is not hidden. While the cursor is on it,
+-- it shows the row as it is in the file, for editing it. Nothing is edited here, and the cursor is on the first line of printed output and
+-- in the middle of the pager's screen, whatever that is.
 function M.show_replaced_rows()
   local Updater = require("render-markdown.core.ui").updater
+  local loaded, Decorator = pcall(require, "render-markdown.lib.decorator")
   if type(Updater) ~= "table" or type(Updater.hide) ~= "function" then
     return
   end
   local hide = Updater.hide
+  if M.channel then
+    function Updater:hide(extmark, range)
+      local mark = extmark:get()
+      if not mark.replace then
+        return hide(self, extmark, range)
+      end
+      return needs_text(mark.start_row, self.mode) or hide(self, {
+        get = function() return setmetatable({ replace = false }, { __index = mark }) end,
+        overlaps = function() return false end,
+      }, range)
+    end
+    return
+  end
+  -- The pager scrolls by the rows of the document. Hidden ones have no height, and a table of them would go by in one step, most of it
+  -- never on the screen. So draw each in its place: the first of its lines in the row itself, the others below it.
+  if not loaded or type(Decorator) ~= "table" or type(Decorator.display) ~= "function" or type(Decorator.clear) ~= "function"
+    or not wraps_shown_text() then
+    return
+  end
+  local space = vim.api.nvim_create_namespace("nvcat_rows")
+  local display, clear = Decorator.display, Decorator.clear
   function Updater:hide(extmark, range)
     local mark = extmark:get()
-    if not mark.replace then
-      return hide(self, extmark, range)
+    local placed = self.decorator.nvcat_rows or {}
+    return mark.replace ~= nil or (placed[mark.start_row] ~= nil and (mark.opts.end_row or mark.start_row) == mark.start_row)
+      or hide(self, extmark, range)
+  end
+  function Decorator:display(...)
+    local before, mode = self.nvcat_rows or {}, vim.api.nvim_get_mode().mode
+    self.nvcat_rows = {}
+    for _, extmark in ipairs(self.marks) do
+      local mark = extmark:get()
+      local row = mark.start_row
+      if mark.replace and not needs_text(row, mode) then
+        self.nvcat_rows[row] = before[row] or vim.api.nvim_buf_set_extmark(self.buf, space, row, 0, {
+          end_col = #(vim.api.nvim_buf_get_lines(self.buf, row, row + 1, false)[1] or ""), conceal = "", strict = false,
+          virt_text = mark.replace[1], virt_text_pos = "inline", virt_lines = vim.list_slice(mark.replace, 2),
+        })
+      end
     end
-    return mark.start_row + 1 == M.highlighted or hide(self, {
-      get = function() return setmetatable({ replace = false }, { __index = mark }) end,
-      overlaps = function() return false end,
-    }, range)
+    for row, id in pairs(before) do
+      if not self.nvcat_rows[row] then
+        vim.api.nvim_buf_del_extmark(self.buf, space, id)
+      end
+    end
+    return display(self, ...)
+  end
+  function Decorator:clear(...)
+    self.nvcat_rows = nil
+    vim.api.nvim_buf_clear_namespace(self.buf, space, 0, -1)
+    return clear(self, ...)
   end
 end
 
 -- Highlight a line of the document (--highlight-line) over whatever colors it has.
 function M.highlight_line(line)
-  M.highlighted = line
   vim.api.nvim_buf_set_extmark(0, vim.api.nvim_create_namespace("nvcat_highlight"), line - 1, 0, {
     end_row = line, hl_group = "NvcatHighlight", hl_eol = true, priority = 20000, strict = false,
   })
@@ -801,9 +888,7 @@ function M.setup(channel, paths)
   dofile(paths.render_markdown .. "/plugin/render-markdown.lua")
   M.open_tables()
   M.border_headers()
-  if M.channel then
-    M.show_replaced_rows()
-  end
+  M.show_replaced_rows()
   start = lap("setup: render-markdown", start)
   M.tune_markdown_queries()
   lap("setup: query tuning", start)
@@ -1207,7 +1292,7 @@ end
 
 function M.open(path, line, token, spec, syntax, viewport, display)
   M.token = token
-  M.centered, M.centerings, M.highlighted = nil, nil, nil
+  M.centered, M.centerings = nil, nil
   M.page_line = nil
   vim.v.errmsg = ""
   -- A few rows more than the screen: the highlighter asks for one or two past it, and would parse those asynchronously.
@@ -1540,6 +1625,16 @@ local function open_links(pipe, schemes)
   end
 end
 
+-- After :nohlsearch, which fires no event of its own.
+function M.search_cleared()
+  if M.ui then
+    M.ui.refresh()
+  end
+  if M.rendered then
+    require("render-markdown.core.ui").update(vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win(), "Pager", false)
+  end
+end
+
 -- Built-in pager: the documents in this Neovim, attached to the user's terminal. session, from nvcat's page_nvim():
 -- {paths, documents, follow, view, display, edit, links}. Keys follow less where Neovim's own would edit the buffer.
 function M.pager(session)
@@ -1576,7 +1671,7 @@ function M.pager(session)
   map("u", "<C-u>", "Half a page up")
   descriptions[#descriptions + 1] = "Command line"
   vim.keymap.set("n", ";", ":", { buffer = true, nowait = true, desc = "Command line" }) -- Not silent, which would leave the command line undrawn.
-  map("<Esc>", "<Cmd>nohlsearch<Bar>lua if nvcat.ui then nvcat.ui.refresh() end<CR>", "Clear search highlights")
+  map("<Esc>", "<Cmd>nohlsearch<Bar>lua nvcat.search_cleared()<CR>", "Clear search highlights")
   map("<M-w>", function()
     vim.wo.wrap = not vim.wo.wrap
   end, "Wrapping on or off")

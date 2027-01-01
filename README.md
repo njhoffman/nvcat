@@ -392,7 +392,7 @@ The pager is chosen by `--pager`, else the `pager` config key (`NVCAT_PAGER`), e
   theme, and render-markdown options as the printed output. render-markdown stays live, Neovim search,
   motions, and yanking work (a yank goes to the clipboard, unless it names a register), and resizing the terminal re-wraps
   the text. There is no 1,000-row limit and no `--budget`, since Neovim only draws what is on screen. The raw Markdown of the cursor line is
-  never revealed. Keys added on top of Neovim's: `q`, `Ctrl-d` and `Alt-Shift-{` quit, `space`/`f` and `b` page down/up, `u`
+  not revealed, but for a table row whose cells wrap, while it is selected or has a match of the search. Keys added on top of Neovim's: `q`, `Ctrl-d` and `Alt-Shift-{` quit, `space`/`f` and `b` page down/up, `u`
   scrolls half a page up, `;` opens the command line as `:` does, `Esc` clears search highlights `Alt-w` turns wrapping off and on, `Alt-n` line numbers (relative, with the
   line's own at the cursor), `Alt-b` the scrollbar, and `Ctrl-/` or `Ctrl-Shift-/` (also `Alt-/`
   and `Alt-?`, which some terminals are set to send for them) lists the keys in a small window, with those of `pager_init`;
